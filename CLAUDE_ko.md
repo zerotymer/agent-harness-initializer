@@ -1,6 +1,24 @@
 ## 저장소 상태
 
-`agent-harness-initializer`(README: "agent harness initializer")에는 아직 애플리케이션 코드, 빌드 시스템, 테스트가 없고 아래의 지시서·백로그 작업 흐름만 있다. 빌드·린트·테스트 명령도 아직 없으며, 도구 체계가 생기면 여기에 추가한다.
+`agent-harness-initializer`는 `npx agent-harness-initializer`로 실행하는 TypeScript/Ink TUI로, 대상 프로젝트에 agent harness를 초기 설정한다. 제품 요구사항은 `references/SPEC.md`(`BUNDLE_SPEC.md`, `BACKLOG.md` 포함)에 있고, 구현은 `instructions/`의 지시서로 나뉘어 있다. 기술 결정은 SPEC §10에 있다: Node `>=24.15`, Ink 8 + React 19, TypeScript 6.0 strict ESM(typescript-eslint가 아직 TS `>=6.1`을 지원하지 않음), Vitest, ESLint, Prettier.
+
+## 명령
+
+- `npm run build`: `src/`를 `dist/`로 컴파일한다(`tsconfig.build.json`). `dist/cli.js`가 `bin` 진입점이다.
+- `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`.
+- `npm test`: Vitest. `test/cli.test.ts`가 `dist/cli.js`를 실행하므로 전역 설정에서 먼저 빌드한다. 파일 하나: `npx vitest run test/cli.test.ts`, 테스트 하나: `-t "<이름>"`을 붙인다.
+- 패키지로 실행해 보기: `npm pack` 후 빈 디렉터리에서 `npx --yes --package <경로>/agent-harness-initializer-0.0.0.tgz agent-harness-initializer`. 실제 TTY가 필요하며, 없으면 안내를 출력하고 종료 코드 1로 끝나며 아무것도 쓰지 않는다.
+
+## 구조
+
+`src/`의 모듈은 SPEC §10의 분리를 따르며, 프로젝트 파일을 쓰는 모듈은 `apply`뿐이다.
+
+- `collect/`: 설정 수집(agent 선택·탐지, preset, 경로, DB, skills, hooks). 읽기만 한다.
+- `plan/`: 설정을 계획 항목(생성·추가·갱신·건너뜀·충돌)으로 바꾼다. 읽기만 한다.
+- `apply/`: 검토한 계획을 실행한다. 관리 블록과 `.harness/` 아래 백업을 포함한다.
+- `external/`: agent 설치, `npx skills`, agent 어댑터를 통한 hook 등록. 명령은 셸 문자열이 아닌 인자 배열로 실행한다.
+- `app/`: Ink 화면. `cli.tsx`는 TTY가 없으면 화면을 띄우지 않고(`terminal.ts`), 종료 시 터미널 복원은 Ink에 맡긴다.
+
 
 - 이 작업 흐름은 agent-harness-tui로 한 번 초기 설정했으며, 그 도구는 이후 제거되었다. 이제 이 파일들을 다시 생성하거나 검사하는 도구는 없다. 이 문서, `CLAUDE.md`, `.gitignore`, `instructions/agent-db.*` 스크립트는 모두 직접 편집한다.
 - `CLAUDE.md`와 `CLAUDE_ko.md`는 영어·한국어 쌍이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.
