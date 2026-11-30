@@ -107,7 +107,7 @@ harness-presets/
 
 agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agents`는 기능의 지원 대상이며 최초 agent 선택을 강제하거나 변경하지 않는다. 빈 배열인 공통 preset도 선택한 agent에 맞는 기본 안내 파일과 README를 생성한다.
 
-완료 기록과 DB 스키마·Git 정책은 초기화 도구가 관리하며 preset이 SQL이나 ignore 원문으로 변경하지 못한다. 생성할 기본 경로와 DB 활성화 여부만 조정한다.
+완료 기록, `instructions/README.md`, DB 스키마·Git 정책은 초기화 도구가 관리하며 preset이 SQL이나 ignore 원문으로 변경하지 못한다. 생성할 기본 경로와 DB 활성화 여부만 조정한다.
 
 ## 5. 템플릿과 hook 계약
 
@@ -122,7 +122,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 
 ## 6. 가져오기와 적용
 
-1. 첫 화면에서 agent를 선택하고 설치 확인을 마친다. 설치된 agent가 하나 이상이면 미설치 선택 agent를 설치한 뒤, Git 저장소 HTTPS URL과 선택적 ref, 또는 로컬 저장소 디렉터리를 지정한다. 설치된 agent가 없으면 이 단계 이후는 경로 선택만 가능하다. 단축 `owner/repo` 표기는 후속 기능이다.
+1. 첫 화면에서 agent를 선택하고 설치 확인을 마친다. agent 선택은 필수가 아니다. 설치된 agent가 하나 이상이면 미설치 선택 agent를 설치한 뒤, Git 저장소 HTTPS URL과 선택적 ref, 또는 로컬 저장소 디렉터리를 지정한다. agent를 선택하지 않았거나 설치된 agent가 없으면 이 단계 이후는 경로 선택만 가능하다. 단축 `owner/repo` 표기는 후속 기능이다.
 2. 원격 소스는 ref를 commit으로 해석하여 임시 경로로 가져온다. 생략 시 기본 브랜치의 commit을 사용한다. 저장소 hooks·submodule·LFS 처리·빌드 스크립트를 실행하지 않는다. private 저장소 인증은 v1 필수 범위가 아니다.
 3. 카탈로그와 manifest를 검증하고 preset 설명·지원 기능·파일 미리보기를 보여준다. 원격 소스 접근 실패 시 로컬 소스를 선택할 수 있게 한다.
 4. 사용자가 preset을 선택하고 경로·skills·hooks를 조정한다. 외부 skills 설치의 네트워크 요구사항도 표시한다.
@@ -146,7 +146,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - lock은 선택한 원본의 출처·리비전·해시만 기록한다. 설치 성공·실패 같은 머신별 결과는 공유 파일에 넣지 않는다. skills CLI가 해석된 버전을 제공하지 않으면 정확한 리비전을 안다고 표시하지 않고 미확인으로 기록한다. 완전한 재현 가능성을 보장하려면 별도의 고정 소스 계약이 필요하다.
 - 로컬 소스는 commit이 없을 수 있으므로 manifest와 선택 파일 해시를 기록한다. 로컬 절대 경로는 공유 파일에 넣지 않고 다른 환경에서는 사용자가 소스를 다시 지정한다. 원격 URL의 자격증명·토큰은 저장하지 않는다.
 - 설치 이력은 후속 제거 기능([BACKLOG.md](BACKLOG.md) B-002, B-003)이 도구가 설치한 대상을 찾는 근거다. 실제 제거 여부는 그 시점의 현재 상태를 다시 읽어 확정하며, 이력만으로 파일 존재나 설치 성공을 단정하지 않는다.
-- 설치된 agent가 없어 경로만 적용한 경우 `harness.json`을 생성하지 않는다. 이후 재실행은 미초기화 프로젝트로 취급한다.
+- agent가 없어 경로만 적용한 경우 `harness.json`을 생성하지 않는다. 이후 재실행은 미초기화 프로젝트로 취급한다.
 
 설정 파일이 있고 `.harness/`가 없는 경우(예: clone 직후) 기존 파일을 읽기 전용으로 검사한다. lock의 해시와 다르면 충돌로 표시하며 덮어쓰기·재초기화·자동 복구를 허용하지 않는다. 초기 설정 완료 후에는 요약과 읽기 전용 검증만 제공한다. preset 교체, 경로 변경, skills·hooks 추가/제거는 [BACKLOG.md](BACKLOG.md)의 후속 범위다.
 
@@ -155,7 +155,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 ## 8. 검증 기준
 
 - 서로 다른 배포자가 동일 규격으로 작성한 저장소 두 개를 코드 수정 없이 읽고 적용한다.
-- agent 선택이 preset 선택보다 먼저이며 preset 없이도 안내 파일·README가 생성된다. 설치된 agent가 없으면 preset 단계가 잠긴다.
+- agent 선택이 preset 선택보다 먼저이며 preset 없이도 안내 파일·README가 생성된다. agent가 없으면 preset 단계가 잠기고 `instructions/README.md`만 지시서 규칙을 전달한다.
 - 카탈로그 다중 preset 선택, 로컬 소스, 고정 commit과 변경된 기본 경로를 검증한다.
 - 선택 경로(references·output·scripts)를 끄면 해당 경로의 files·템플릿 변수·환경 변수만 빠지고 hook과 다른 항목은 동작한다.
 - 미지원 schemaVersion, 중복 ID, 잘못된 참조, 미지원 hook, 누락 파일, 경로 이탈을 변경 전에 차단한다.
