@@ -1,4 +1,4 @@
-# Agent Harness Init 백로그
+# Agent Harness Initializer 백로그
 
 작성일: 2026-11-30
 상태: 후속 구현 대기 — 초기 버전 범위에 포함하지 않음

@@ -1,9 +1,9 @@
-# Agent Harness Init 초기 SPEC
+# Agent Harness Initializer 초기 SPEC
 
 상태: 초안
-버전: 0.5
+버전: 0.6
 작성일: 2026-11-30
-프로젝트명: Agent Harness Init (가칭)
+프로젝트명: Agent Harness Initializer (npm 패키지 `agent-harness-initializer`)
 
 ## 1. 목적
 
@@ -113,7 +113,7 @@ project/
 `instructions` 자체를 완전히 제외하면 하위 파일을 다시 포함할 수 없으므로, 디렉터리 내부 항목을 제외하고 예외를 둔다. DB와 SQLite 보조 파일은 `/instructions/*`에 포함되어 제외된다. 기본 경로에서 모든 선택 경로를 생성할 때의 규칙은 다음과 같다.
 
 ```gitignore
-# BEGIN agent-harness-init
+# BEGIN agent-harness-initializer
 /instructions/*
 !/instructions/README.md
 !/instructions/completed.log
@@ -121,7 +121,7 @@ project/
 !/instructions/.completed/**
 /.output/
 /.harness/
-# END agent-harness-init
+# END agent-harness-initializer
 ```
 
 - 경로를 변경하면 실제 선택 경로로 규칙을 생성한다. 생성하지 않은 선택 경로의 규칙은 넣지 않는다. Git 패턴의 특수문자는 올바르게 이스케이프하거나 지원하지 않는 이름임을 입력 단계에서 안내한다.
@@ -252,14 +252,28 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 
 ## 10. 구현 방향과 실행 조건
 
-다음은 확정 요구사항과 구분되는 구현 제안이다.
+### 확정한 기술 기반 (2026-11-30, 지시서 0001)
 
-- TypeScript와 Node.js 기반 npm 패키지로 배포하고 `bin` 진입점을 제공한다.
+| 항목 | 결정 | 근거 |
+|---|---|---|
+| 패키지·실행 | npm 패키지 `agent-harness-initializer`, `npx agent-harness-initializer`로 실행 | 저장소 이름과 일치. npm 이름 선점 여부는 배포 전 확인 |
+| 관리 블록 표식 | `agent-harness-initializer` (`# BEGIN agent-harness-initializer` 등) | 패키지명과 일치 |
+| 언어 | TypeScript strict, ESM | |
+| 최소 Node.js | `>=24.15` (`engines`에 명시) | Node 24는 2028-04까지 지원. 내장 `node:sqlite`가 24.15부터 릴리스 후보(Stability 1.2) |
+| TUI | Ink 8 + React 19 | Ink 8은 Node `>=22`, React `>=19.3` 요구. 뒤로 가기·실시간 상태·미리보기·외부 명령 복귀를 화면 상태로 직접 구현 |
+| SQLite | 내장 `node:sqlite` (`Database` 클래스) | 네이티브 모듈 빌드 없이 npx 실행 가능. 최종 스키마·생성 방식은 추후 공유되는 DB 생성 스크립트를 따른다 |
+| 원격 preset | git CLI | 임의 Git HTTPS URL 지원. ref는 commit으로 해석하고 얕은 clone, LFS 다운로드 끄기, submodule 미사용으로 저장소 코드를 실행하지 않는다. git은 원격 preset에만 필요하며 내장·로컬 preset은 git 없이 동작 |
+| 지원 OS | Linux, macOS, Windows | 세 OS를 CI로 검증. Windows 실행 파일 확장자·경로 처리 포함 |
+| 테스트·린트 | Vitest, ESLint(typescript-eslint), Prettier | |
+
+라이브러리 세부 버전은 0002 패키지 골격에서 고정한다.
+
+### 구현 원칙
+
+- `bin` 진입점을 제공한다.
 - 터미널 UI는 키보드 선택, 뒤로 가기, 취소와 진행 상태를 지원한다. 한글과 긴 경로가 표시 가능해야 한다.
 - 설정 수집, 변경 계획, 로컬 적용과 외부 설치를 분리한다. 선택한 agent가 모두 설치되어 있고 skills 설치를 건너뛰며 내장 또는 로컬 preset을 사용하는 경우, 외부 네트워크 없이 디렉터리·ignore·DB 초기화가 가능해야 한다.
-- SQLite 구현은 지원 Node.js 버전과 주요 운영체제에서 설치 가능성을 확인한 뒤 선정한다.
 - 비대화형 터미널에서는 파일을 변경하지 않고 TUI 실행 조건을 안내한다. 자동화용 CLI 옵션은 후속 검토한다.
-- 초기 지원 OS, 최소 Node.js 버전, TUI 라이브러리와 패키지명은 구현 착수 전에 확정한다.
 
 ## 11. 완료 기준
 
@@ -286,15 +300,13 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 
 ## 12. 미결정 사항
 
-- 정식 프로젝트명과 npm 패키지명. `.gitignore`·안내 파일의 관리 블록 마커 이름도 함께 확정한다.
 - 네 agent의 지원 버전·OS별 설치 방법과 제공 hook 목록.
 - hook 스크립트의 배치 위치.
 - 완료 처리 스크립트 제공 여부와 자동화 범위.
 - DB 생성 스크립트(추후 공유)에 따른 최종 스키마.
 - 기본 skills 목록, skills CLI 지원 버전과 설치 옵션.
 - 기본 preset 저장소와 최초 배포할 preset 목록.
-- 원격 preset을 가져오는 방식(git CLI 의존 여부).
-- 초기 OS·Node.js 지원 범위와 agent별 hook 이벤트 계약.
+- agent별 hook 이벤트 계약.
 
 ## 13. 요구사항 출처
 
@@ -305,6 +317,7 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 ### 변경 이력
 
 - v0.4: 초기 설정 완료 후 수정 금지. 경로 변경 및 skills·hooks 추가/제거는 [BACKLOG.md](BACKLOG.md)로 분리. 최초 적용 전 경로 이름 변경은 계속 지원.
+- v0.6: 기술 기반 확정(§10): `agent-harness-initializer`, Node `>=24.15`, Ink 8 + React 19, `node:sqlite`, git CLI로 원격 preset, Linux·macOS·Windows, Vitest·ESLint. 관리 블록 표식을 `agent-harness-initializer`로 변경.
 - v0.5: agent 선택은 필수가 아니며 없으면 경로만 적용. `instructions/README.md`(Git 포함)를 항상 생성해 지시서 규칙을 기록. 설치된 agent가 하나 이상이면 미설치 선택 agent는 설치 후 진행. instructions 필수·나머지 경로 선택(상호 의존 없음), DB 선택. 지시서 `NNNN_TITLE.md`(0000부터)→`<UUID>.md` 보관과 파이프 구분 `completed.log`. 저장 상태 최소화, lock은 출처·리비전·해시만, `.harness/`는 설치 이력. DB 갱신은 로컬 agent 책임. hook 스크립트는 agent 설정이 참조하며 `.scripts`와 무관. 부분 실패 재시도 방식 검증을 B-004로 분리.
 
 ### Agent 공식 확인 자료
