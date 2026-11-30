@@ -4,7 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-`agent-harness-initializer` (README: "agent harness initializer") currently contains no application code, build system or tests: only the instruction/backlog workflow below. There are no build, lint or test commands yet; add them here once a toolchain exists.
+`agent-harness-initializer` is a TypeScript/Ink TUI, run with `npx agent-harness-initializer`, that sets up an agent harness in a target project. The product requirements live in `references/SPEC.md` (with `BUNDLE_SPEC.md` and `BACKLOG.md`); implementation is split into the instructions under `instructions/`. Tech decisions are in SPEC §10: Node `>=24.15`, Ink 8 + React 19, TypeScript 6.0 strict ESM (typescript-eslint does not support TS `>=6.1` yet), Vitest, ESLint, Prettier.
+
+## Commands
+
+- `npm run build`: compile `src/` to `dist/` (`tsconfig.build.json`). `dist/cli.js` is the `bin` entry.
+- `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`.
+- `npm test`: Vitest. Its global setup builds first, because `test/cli.test.ts` runs `dist/cli.js`. Single file: `npx vitest run test/cli.test.ts`; single test: add `-t "<name>"`.
+- Try the packaged CLI: `npm pack`, then in an empty directory `npx --yes --package <path>/agent-harness-initializer-0.0.0.tgz agent-harness-initializer`. It needs a real TTY; without one it prints guidance, exits 1 and writes nothing.
+
+## Architecture
+
+Modules in `src/` follow SPEC §10's separation, and only `apply` may write project files:
+
+- `collect/`: gather settings (agent selection and detection, preset, paths, DB, skills, hooks). Reads only.
+- `plan/`: turn settings into planned items (create, append, update, skip, conflict). Reads only.
+- `apply/`: execute a reviewed plan, including managed blocks and backups under `.harness/`.
+- `external/`: agent install, `npx skills` and hook registration through agent adapters, with argument arrays, never shell strings.
+- `app/`: Ink screens. `cli.tsx` refuses to render without a TTY (`terminal.ts`) and relies on Ink to restore the terminal on exit.
+
 
 - The workflow was scaffolded once by agent-harness-tui, which has since been removed. Nothing regenerates or checks these files any more: this document, `CLAUDE_ko.md`, `.gitignore` and the `instructions/agent-db.*` scripts are all edited by hand.
 - `CLAUDE.md` and `CLAUDE_ko.md` are an English/Korean pair: when you change one, make the same change in the other.

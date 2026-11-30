@@ -4,3 +4,7 @@
 /instructions/agent.db-wal
 /instructions/agent.db-shm
 /instructions/agent.db-journal
+/node_modules/
+/dist/
+/coverage/
+*.tgz

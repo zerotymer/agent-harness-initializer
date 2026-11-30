@@ -1,0 +1,6 @@
+/**
+ * Local apply: executes a reviewed plan against the project (files, managed
+ * blocks, backups under .harness/). The only module that writes project files.
+ * See 0003.
+ */
+export {};
