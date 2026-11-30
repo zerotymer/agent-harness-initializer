@@ -1,0 +1,6 @@
+/.output/
+/.claude/skills/
+/instructions/agent.db
+/instructions/agent.db-wal
+/instructions/agent.db-shm
+/instructions/agent.db-journal
