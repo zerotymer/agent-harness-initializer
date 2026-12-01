@@ -7,7 +7,14 @@ import { checkNoSymlinks, isNotFound, normalizeRelativePath } from './paths.js';
 /** What a feature wants to exist in the project. */
 export type ChangeSpec =
   | { readonly kind: 'directory'; readonly id: string; readonly path: string }
-  | { readonly kind: 'file'; readonly id: string; readonly path: string; readonly content: string }
+  | {
+      readonly kind: 'file';
+      readonly id: string;
+      readonly path: string;
+      readonly content: string;
+      /** Leave an existing file as it is instead of treating it as a conflict. */
+      readonly keepExisting?: boolean;
+    }
   | {
       readonly kind: 'managed-block';
       readonly id: string;
@@ -159,7 +166,9 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
     if (spec.kind === 'file') {
       if (state.hash === null) change = { ...base, action: 'create', next: spec.content };
       else if (state.text === spec.content) change = { ...base, action: 'skip' };
-      else {
+      else if (spec.keepExisting === true) {
+        change = { ...base, action: 'skip', reason: '기존 파일을 유지합니다.' };
+      } else {
         change = {
           ...base,
           action: 'conflict',
