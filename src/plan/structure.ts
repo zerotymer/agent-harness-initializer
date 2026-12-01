@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { BACKLOG_STATUSES, DATABASE_SCHEMA } from './database.js';
 import type { ChangeSpec } from './plan.js';
 import { findPathOverlaps, isNotFound, normalizeRelativePath } from './paths.js';
 
@@ -143,10 +144,15 @@ export function instructionsReadme(
       '',
       '## 데이터베이스',
       '',
-      `- \`${ins}/${DATABASE_FILE}\`는 백로그와 agent 상태를 담는 SQLite3 DB입니다.`,
-      '- 초기화 도구는 빈 DB와 초기 스키마만 만듭니다. 이후 상태 갱신은 로컬 agent가 합니다.',
-      '- 지시서는 파일 경로가 아니라 UUID로 연결합니다.',
-      '- Git에서 제외되므로 clone한 환경에 없을 수 있습니다. 없으면 로컬 agent가 다시 만듭니다.',
+      `- \`${ins}/${DATABASE_FILE}\`는 백로그를 담는 SQLite3 DB입니다.`,
+      '- 초기화 도구는 빈 DB와 초기 스키마만 만듭니다. 이후 내용 갱신은 로컬 agent가 합니다.',
+      `- \`backlog\` 테이블: 순번(\`seq\`), 제목(\`title\`), 내용(\`content\`), 상태(\`status\`). 상태는 ${BACKLOG_STATUSES.map((s) => `\`${s}\``).join(', ')} 중 하나를 씁니다.`,
+      '- 기존 데이터를 지우거나 스키마를 바꾸지 않습니다.',
+      '- Git에서 제외되므로 clone한 환경에는 없을 수 있습니다. 없으면 로컬 agent가 아래 SQL로 만듭니다.',
+      '',
+      '```sql',
+      DATABASE_SCHEMA,
+      '```',
     );
   }
   return lines.join('\n');
@@ -217,6 +223,10 @@ export async function structureSpecs(
   if (selection.scripts !== undefined) {
     specs.push({ kind: 'directory', id: 'scripts', path: selection.scripts });
     await keep('scripts', selection.scripts);
+  }
+
+  if (options.database === true) {
+    specs.push({ kind: 'database', id: 'database', path: `${ins}/${DATABASE_FILE}` });
   }
 
   specs.push({

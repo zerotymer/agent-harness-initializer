@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { chmod, copyFile, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { DATABASE_SCHEMA } from '../plan/database.js';
 import { checkNoSymlinks } from '../plan/paths.js';
 import { type Plan, type PlannedChange, readTarget, unresolvedConflicts } from '../plan/plan.js';
 
@@ -68,6 +70,23 @@ async function writeAtomic(
   }
 }
 
+/** Builds the database in a temporary file, then renames it into place. */
+async function createDatabase(absolute: string): Promise<void> {
+  const temporary = `${absolute}.ahi-${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    const db = new DatabaseSync(temporary);
+    try {
+      db.exec(DATABASE_SCHEMA);
+    } finally {
+      db.close();
+    }
+    await rename(temporary, absolute);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
 async function backup(
   root: string,
   backupDir: string,
@@ -104,6 +123,11 @@ async function applyChange(
     target.kind === 'file' ? target.hash : target.kind === 'missing' ? null : 'not-a-file';
   if (actual !== change.baseline)
     throw new Error('계획을 만든 뒤 파일이 바뀌었습니다. 다시 계획하세요.');
+  if (change.spec.kind === 'database') {
+    await mkdir(dirname(absolute), { recursive: true });
+    await createDatabase(absolute);
+    return {};
+  }
   if (change.next === undefined) throw new Error('적용할 내용이 없습니다.');
 
   let copy: string | undefined;
