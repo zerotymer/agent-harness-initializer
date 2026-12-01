@@ -1,5 +1,7 @@
 /**
  * Change planning: turns collected settings into a list of planned items
- * (create, append, update, skip, conflict). Never writes files. See 0003.
+ * (create, append, update, skip, conflict). Reads the project, never writes.
  */
-export {};
+export * from './managed-block.js';
+export * from './paths.js';
+export * from './plan.js';
