@@ -193,16 +193,16 @@ project/
 
 ### SQLite3 데이터베이스
 
-DB 생성은 선택이다. 도구는 빈 DB와 초기 스키마를 생성하고 안내 문서에 위치와 관리 규칙을 기록하는 데까지만 책임진다. 이후 상태 갱신은 로컬 agent가 수행한다. 최종 스키마와 생성 방식은 추후 공유되는 DB 생성 스크립트를 따른다. 아래 표는 그 전까지의 초안이다.
+DB 생성은 선택이다. 도구는 빈 DB와 초기 스키마를 생성하고 안내 문서에 위치와 관리 규칙을 기록하는 데까지만 책임진다. 이후 상태 갱신은 로컬 agent가 수행한다. 최종 스키마와 생성 방식은 추후 공유되는 DB 생성 스크립트를 따른다. 그 전까지는 아래 임시 스키마를 사용한다(지시서 0005).
 
-| 테이블 | 용도 | 주요 필드 |
+| 테이블 | 용도 | 필드 |
 |---|---|---|
-| `schema_version` | 초기화 및 호환성 확인 | `version` |
-| `backlog` | 작업과 지시서 상태 | `id`, `instruction_uuid`, `title`, `status`, `assigned_agent_id`, `created_at`, `updated_at` |
-| `agents` | 에이전트 상태 | `id`, `name`, `status`, `last_seen_at`, `created_at`, `updated_at` |
+| `backlog` | 단순 백로그 | `seq`(순번, 정수 기본 키), `title`(제목), `content`(내용), `status`(상태) |
 
-- 지시서는 이동 후에도 바뀌지 않는 UUID로 연결한다. 파일 경로를 키로 쓰지 않는다.
-- 작업 상태는 `pending`, `in_progress`, `completed`, `blocked`, 에이전트 상태는 `idle`, `busy`, `offline`을 초기 제안으로 한다. 작업 담당자는 nullable 외래 키로 연결한다.
+- 스키마 버전은 `PRAGMA user_version`(현재 `1`)으로 확인한다. 버전이나 필수 열이 맞지 않거나 SQLite 파일이 아니면 변경하지 않고 원인을 표시하며, 사용자는 건너뛰기만 선택할 수 있다.
+- 상태 값은 `pending`, `in_progress`, `completed`를 안내하며 스키마로 강제하지 않는다.
+- 기존 호환 DB는 데이터와 파일을 그대로 유지한다.
+- `instructions/README.md`에 스키마 SQL을 기록하여 clone 환경처럼 DB가 없을 때 로컬 agent가 다시 만들 수 있게 한다.
 - DB 파일과 SQLite 보조 파일은 Git에서 제외한다.
 
 ## 7. Skills 설치

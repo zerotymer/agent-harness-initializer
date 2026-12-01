@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { inspectDatabase } from './database.js';
 import { type BlockSyntax, blockMarkers, upsertBlock } from './managed-block.js';
 import { checkNoSymlinks, isNotFound, normalizeRelativePath } from './paths.js';
 
@@ -15,6 +16,7 @@ export type ChangeSpec =
       /** Leave an existing file as it is instead of treating it as a conflict. */
       readonly keepExisting?: boolean;
     }
+  | { readonly kind: 'database'; readonly id: string; readonly path: string }
   | {
       readonly kind: 'managed-block';
       readonly id: string;
@@ -104,7 +106,11 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
     if (!checked.ok) continue;
     const key = checked.path.toLowerCase();
     const target =
-      spec.kind === 'managed-block' ? `block:${spec.syntax}:${spec.blockId ?? ''}` : spec.kind;
+      spec.kind === 'managed-block'
+        ? `block:${spec.syntax}:${spec.blockId ?? ''}`
+        : spec.kind === 'database'
+          ? 'file'
+          : spec.kind;
     const existing = targets.get(key) ?? [];
     // Several different blocks may share a file; a whole file or directory owns its path.
     const owned = (value: string) => value === 'file' || value === 'directory';
@@ -141,6 +147,24 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
         changes.push({ spec, path, action: 'create', overwritable: false });
       else
         changes.push(blocked(spec, path, '같은 이름의 파일이 있어 디렉터리를 만들 수 없습니다.'));
+      continue;
+    }
+
+    if (spec.kind === 'database') {
+      const target = await readTarget(root, path);
+      if (target.kind === 'missing') {
+        changes.push({ spec, path, action: 'create', baseline: null, overwritable: false });
+      } else if (target.kind !== 'file') {
+        changes.push(blocked(spec, path, '파일이 아닌 항목이 이미 있습니다.'));
+      } else {
+        // Existing data is never reset; an incompatible DB is left untouched.
+        const check = inspectDatabase(join(root, path));
+        changes.push(
+          check.compatible
+            ? { spec, path, action: 'skip', reason: '기존 DB를 유지합니다.', overwritable: false }
+            : blocked(spec, path, check.reason),
+        );
+      }
       continue;
     }
 
