@@ -4,3 +4,4 @@
  * writes.
  */
 export * from './git.js';
+export * from './agent-selection.js';
