@@ -7,3 +7,4 @@ export * from './paths.js';
 export * from './plan.js';
 export * from './structure.js';
 export * from './database.js';
+export * from './guidance.js';
