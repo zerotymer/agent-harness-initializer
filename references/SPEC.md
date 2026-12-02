@@ -73,7 +73,11 @@ agent를 선택하지 않았거나 선택한 agent가 확인 결과 하나도 �
 - 네 agent 모두 초기 버전의 선택·설치 확인 대상이다. Antigravity는 이 제품을 뜻하며 Gemini CLI를 별도 제품으로 자동 설치하지 않는다.
 - agent 어댑터가 OS별 공식 설치 방법, 실행 파일 탐색, 제한 시간 내 버전 확인, 지원 버전, hook 설정 위치와 형식을 정의한다. 실행 파일을 찾는 것만으로 정상 설치를 확정하지 않는다.
 - 각 행에 `확인 중`, `설치됨`, `미설치`, `확인 실패`, `미지원 환경`을 구분해 표시한다. 확인 실패는 무조건 재설치하지 않고 오류와 수동 경로 지정·재확인을 제공한다.
-- 설치를 선택하면 공식 설치 방식, 대상 버전, 설치 범위와 실행 명령을 보여준 후 실행한다. 설치 후 검증에 실패하면 성공으로 표시하지 않는다. 기존 agent를 자동 업데이트하지 않는다.
+- 자동 설치는 npm으로만 하며 각 agent의 공식 npm 패키지를 사용한다(§13). 설치를 선택하면 패키지, 대상 버전, 설치 범위와 실행 명령을 보여준 후 실행한다.
+- 모든 agent에 수동 설치를 제공한다. 공식 npm 패키지가 없는 agent는 수동 설치만 가능하다. 수동 설치는 OS에 맞는 공식 설치 명령(`curl … | bash`, Windows는 PowerShell `irm … | iex`) 한 줄을 클립보드에 복사하고 TUI를 종료한다. 도구는 이 명령을 직접 실행하지 않는다.
+  - 클립보드는 OS 도구(macOS `pbcopy`, Windows·WSL `clip.exe`, Linux `wl-copy`·`xclip`·`xsel`)로 복사하고, 없으면 터미널 OSC 52 요청으로 대신한다. 복사 여부와 관계없이 종료 후 명령을 화면에 출력한다.
+  - 종료 안내에는 실행할 셸, 명령, 설치 확인 방법(`<실행 파일> --version`), 재실행 명령(`npx agent-harness-initializer`)과 프로젝트 파일이 변경되지 않았다는 사실을 표시한다.
+  - agent 선택은 프로젝트 적용 전 단계이므로 종료해도 되돌릴 변경이 없다. 재실행하면 agent 설치 여부를 처음부터 다시 확인한다. 설치 후 검증에 실패하면 성공으로 표시하지 않는다. 기존 agent를 자동 업데이트하지 않는다.
 - 자동 설치를 지원하지 않는 OS·배포 형태는 공식 수동 설치 안내와 재확인을 제공한다. 관리자 권한이나 브라우저가 필요한 설치는 해당 실행 환경에 맞게 안내한다.
 - 로그인·구독·API 키 준비는 설치 여부와 별도로 표시한다. 사용자 대신 자격증명을 생성하거나 설치 확인을 위해 유료 모델 호출을 하지 않는다.
 - agent 설치는 도구 내장 어댑터가 담당한다. 외부 preset은 agent 설치 명령을 주입할 수 없다.
@@ -263,6 +267,7 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 | TUI | Ink 8 + React 19 | Ink 8은 Node `>=22`, React `>=19.3` 요구. 뒤로 가기·실시간 상태·미리보기·외부 명령 복귀를 화면 상태로 직접 구현 |
 | SQLite | 내장 `node:sqlite` (`Database` 클래스) | 네이티브 모듈 빌드 없이 npx 실행 가능. 최종 스키마·생성 방식은 추후 공유되는 DB 생성 스크립트를 따른다 |
 | 원격 preset | git CLI | 임의 Git HTTPS URL 지원. ref는 commit으로 해석하고 얕은 clone, LFS 다운로드 끄기, submodule 미사용으로 저장소 코드를 실행하지 않는다. git은 원격 preset에만 필요하며 내장·로컬 preset은 git 없이 동작 |
+| agent 설치 | 자동 설치는 npm 전용(주요 제약). 수동 설치는 공식 명령을 클립보드로 복사하고 TUI 종료 후 사용자가 실행·재기동 | 2026-12-01 사용자 결정. §13 참고 |
 | 지원 OS | Linux, macOS, Windows | 세 OS를 CI로 검증. Windows 실행 파일 확장자·경로 처리 포함 |
 | 테스트·린트 | Vitest, ESLint(typescript-eslint), Prettier | |
 
@@ -328,3 +333,18 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 - [Antigravity 시작하기](https://antigravity.google/docs/getting-started), [AGENTS.md 등 프로젝트 규칙](https://antigravity.google/docs/learn/prompting).
 - [Codex CLI](https://developers.openai.com/codex/cli/), [AGENTS.md](https://developers.openai.com/codex/guides/agents-md/).
 - [Pi 공식 저장소](https://github.com/earendil-works/pi/tree/main/packages/coding-agent). 배포 패키지명과 설치 명령은 지원 릴리스의 공식 안내를 따른다.
+
+2026-12-01 지시서 0006에서 공식 문서와 npm 레지스트리로 다시 확인해 내장 어댑터에 반영한 내용:
+
+| agent | 실행 파일 | 버전 확인 | 설치 |
+|---|---|---|---|
+| Claude | `claude` | `claude --version` | `npm install --global @anthropic-ai/claude-code@latest` |
+| Antigravity | `agy` (Antigravity CLI) | `agy --version` | 공식 npm 패키지 없음 → 수동 설치만 가능 |
+| Codex | `codex` | `codex --version` (문서 미기재, 실측) | `npm install --global @openai/codex@latest` |
+| Pi | `pi` | `pi --version` (문서 미기재) | `npm install --global --ignore-scripts @earendil-works/pi-coding-agent@latest` (공식 안내의 플래그) |
+
+- **자동 설치는 npm으로만 한다(주요 제약).** 각 vendor의 공식 npm 패키지만 사용하고 셸 설치 스크립트는 도구가 실행하지 않는다. 공식 설치 스크립트 명령은 수동 설치용으로 복사해 주며 사용자가 TUI 밖에서 실행한다(§3).
+- 수동 설치 명령: Claude `curl -fsSL https://claude.ai/install.sh | bash` / `irm https://claude.ai/install.ps1 | iex`, Antigravity `curl -fsSL https://antigravity.google/cli/install.sh | bash` / `irm https://antigravity.google/cli/install.ps1 | iex`, Codex `curl -fsSL https://chatgpt.com/codex/install.sh | sh` / `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"`, Pi `curl -fsSL https://pi.dev/install.sh | sh` / `powershell -c "irm https://pi.dev/install.ps1 | iex"`.
+- npm은 PATH에서 찾아 인수 배열로 실행한다. Windows의 `npm.cmd`는 `cmd.exe /d /c`로 실행하고 위험 문자가 든 경로는 거부한다. sudo·관리자 권한으로 실행하지 않으며 권한 오류는 npm prefix 설정을 안내한다.
+- Codex 설치 문서는 Windows 요구 사항을 "Windows 11 via WSL2"로 적는다. 네이티브 Windows 지원 범위는 배포 전 다시 확인한다.
+- Pi와 Codex의 버전 확인 플래그는 문서에 없어 `--version`으로 가정했다. Codex는 실제 환경에서 확인했다.
