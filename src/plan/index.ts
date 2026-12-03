@@ -11,3 +11,4 @@ export * from './guidance.js';
 export * from './preset.js';
 export * from './template.js';
 export * from './hooks.js';
+export * from './permissions.js';

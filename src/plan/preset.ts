@@ -1,6 +1,8 @@
 import type { LoadedPreset } from '../collect/preset/repository.js';
 import { AGENTS, type AgentId } from '../external/agents.js';
 import { hookSpecs } from './hooks.js';
+import { type PermissionChoice, permissionSpecs, resolvePermissions } from './permissions.js';
+import { sha256 } from './plan.js';
 import type { ChangeSpec } from './plan.js';
 import type { PathSelection } from './structure.js';
 import { renderTemplate } from './template.js';
@@ -14,6 +16,8 @@ export interface PresetChoice {
   readonly agents: readonly AgentId[];
   readonly skills: readonly string[];
   readonly hooks: readonly string[];
+  /** Permission rules; absent means none (instruction 0013). */
+  readonly permissions?: PermissionChoice;
 }
 
 /** The preset's defaults as a starting point for the path and DB screen. */
@@ -108,6 +112,10 @@ export function presetSpecs(choice: PresetChoice): ChangeSpec[] {
 
   if (errors.length > 0) throw new PresetPlanError(errors);
   specs.push(...hookSpecs(preset, selection, choice.agents, choice.hooks).specs);
+  if (choice.permissions !== undefined) {
+    const rules = resolvePermissions(preset, choice.permissions, selection);
+    specs.push(...permissionSpecs(rules, choice.agents).specs);
+  }
   return specs;
 }
 
@@ -141,6 +149,7 @@ export function harnessConfig(choice: PresetChoice, source: RecordedSource): str
     agents: choice.agents,
     skills: choice.skills,
     hooks: choice.hooks,
+    ...(choice.permissions === undefined ? {} : { permissions: choice.permissions }),
   };
   return `${JSON.stringify(config, null, 2)}\n`;
 }
@@ -185,6 +194,15 @@ export function harnessLock(choice: PresetChoice, source: RecordedSource): strin
     skills: preset.manifest.skills
       .filter((item) => choice.skills.includes(item.id))
       .map((item) => ({ id: item.id, source: item.source, revision: null })),
+    ...(choice.permissions === undefined
+      ? {}
+      : {
+          permissions: {
+            sha256: sha256(
+              JSON.stringify(resolvePermissions(preset, choice.permissions, choice.selection)),
+            ),
+          },
+        }),
   };
   return `${JSON.stringify(lock, null, 2)}\n`;
 }

@@ -28,5 +28,14 @@
     { "id": "claude-workflow", "agent": "claude", "source": "templates/claude.md" },
     { "id": "codex-workflow", "agent": "codex", "source": "templates/codex.md" }
   ],
+  "permissions": [
+    { "id": "team-git", "bundle": "git-read", "selected": true },
+    {
+      "id": "refs-readonly",
+      "description": "참고 문서는 수정하지 않음",
+      "selected": true,
+      "rules": [{ "decision": "deny", "edit": "{{paths.references}}/**" }]
+    }
+  ],
   "referenceLinks": []
 }

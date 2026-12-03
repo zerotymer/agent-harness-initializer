@@ -1,4 +1,5 @@
 import { Ajv, type ErrorObject } from 'ajv';
+import type { PermissionRule } from '../../external/permissions.js';
 
 /**
  * JSON Schemas for the preset repository format v1 (BUNDLE_SPEC §3, §4).
@@ -10,6 +11,19 @@ export const PRESET_SCHEMA_VERSION = 1;
 const id = { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' } as const;
 const text = { type: 'string', minLength: 1 } as const;
 const relativePath = { type: 'string', minLength: 1 } as const;
+
+const permissionRule = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['decision'],
+  oneOf: [{ required: ['command'] }, { required: ['read'] }, { required: ['edit'] }],
+  properties: {
+    decision: { enum: ['allow', 'ask', 'deny'] },
+    command: { type: 'array', minItems: 1, items: text },
+    read: relativePath,
+    edit: relativePath,
+  },
+} as const;
 
 export const registrySchema = {
   $id: 'https://agent-harness-initializer/schemas/harness-registry.json',
@@ -138,6 +152,23 @@ export const manifestSchema = {
         properties: { id, agent: text, source: relativePath },
       },
     },
+    // Optional in v1 (instruction 0013): a preset set is either a built-in bundle or its own rules.
+    permissions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'selected'],
+        oneOf: [{ required: ['bundle'] }, { required: ['rules'] }],
+        properties: {
+          id,
+          description: text,
+          selected: { type: 'boolean' },
+          bundle: id,
+          rules: { type: 'array', minItems: 1, items: permissionRule },
+        },
+      },
+    },
     referenceLinks: {
       type: 'array',
       items: {
@@ -202,10 +233,21 @@ export interface Manifest {
     readonly agent: string;
     readonly source: string;
   }[];
+  readonly permissions?: readonly PermissionSet[];
   readonly referenceLinks: readonly { readonly title: string; readonly url: string }[];
 }
 
-const ajv = new Ajv({ strict: true, allErrors: true });
+/** A preset's permission set: a built-in bundle by ID, or its own rules. */
+export interface PermissionSet {
+  readonly id: string;
+  readonly description?: string;
+  readonly selected: boolean;
+  readonly bundle?: string;
+  readonly rules?: readonly PermissionRule[];
+}
+
+// strictRequired is off so oneOf branches can require properties declared on the parent.
+const ajv = new Ajv({ strict: true, strictRequired: false, allErrors: true });
 const checkRegistry = ajv.compile<Registry>(registrySchema);
 const checkManifest = ajv.compile<Manifest>(manifestSchema);
 

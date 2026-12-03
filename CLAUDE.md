@@ -29,6 +29,8 @@ Skills are installed by `external/skills.ts` through `npx skills`, pinned to the
 
 Hook adapters (Claude, Codex, Antigravity; Pi has none) live in `external/hooks.ts`; `plan/hooks.ts` turns selected hooks into a runner, scripts and `json-merge` registrations, and registered hooks are appended to the same history.
 
+Permission rules (instruction 0013) use one common model (`external/permissions.ts`: rules, provisional built-in bundles, Claude and Codex adapters); `plan/permissions.ts` resolves bundles, preset sets and user rules into a Claude `json-merge` and a Codex rules file.
+
 
 - The workflow was scaffolded once by agent-harness-tui, which has since been removed. Nothing regenerates or checks these files any more: this document, `CLAUDE_ko.md`, `.gitignore` and the `instructions/agent-db.*` scripts are all edited by hand.
 - `CLAUDE.md` and `CLAUDE_ko.md` are an English/Korean pair: when you change one, make the same change in the other.
