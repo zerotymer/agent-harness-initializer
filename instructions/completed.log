@@ -7,3 +7,4 @@ a53e8cc1-f99a-4b40-8cdc-7f046b7cbaa8 | agent 어댑터: 탐지·npm 전용 자�
 a293964c-a095-49f4-be9b-3b694ef55108 | agent 안내 파일(CLAUDE.md·AGENTS.md)과 프로젝트 README 관리 블록 생성 | 2026-12-02 14:52:31 +0900
 c9bc33b6-37de-4010-8999-49bfe9aa4eb5 | preset 저장소 가져오기·검증(JSON Schema, 안전한 git fetch), 템플릿, harness.json/lock 생성, 예제 저장소 2개 | 2026-12-03 12:02:33 +0900
 1d345fe9-0fa3-4bc3-8dd2-6ce4b27ddee3 | skills 설치를 npx skills@1.10.0에 위임(무인/대화형, 오류 구분), .harness/history.jsonl 이력 기록 | 2026-12-03 14:57:28 +0900
+d7c119ad-5223-446e-b564-21eaee38c988 | hook 어댑터(Claude·Codex·Antigravity) 등록, run.mjs로 HARNESS_* 전달, json-merge 병합·백업, 이력 기록 | 2026-12-03 15:44:13 +0900

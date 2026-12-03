@@ -2,8 +2,11 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SkillInstallResult } from '../external/skills.js';
 import { SKILLS_CLI } from '../external/skills.js';
+import { type HookPreview, hookRegistrationId } from '../plan/hooks.js';
 import { checkNoSymlinks } from '../plan/paths.js';
+import { sha256 } from '../plan/plan.js';
 import { HARNESS_DIR } from '../plan/structure.js';
+import type { ApplyResult } from './apply.js';
 
 /** Install history (BUNDLE_SPEC §7): local, append-only, one JSON object per line. */
 export const HISTORY_FILE = `${HARNESS_DIR}/history.jsonl`;
@@ -24,7 +27,44 @@ export interface SkillHistoryEntry {
   readonly via: string;
 }
 
-export type HistoryEntry = SkillHistoryEntry;
+export interface HookHistoryEntry {
+  readonly time: string;
+  readonly kind: 'hook';
+  readonly id: string;
+  readonly agent: string;
+  readonly event: string;
+  readonly config: string;
+  readonly script: string;
+  readonly sha256: string;
+}
+
+export type HistoryEntry = SkillHistoryEntry | HookHistoryEntry;
+
+/**
+ * History lines for hooks whose registration this apply wrote. Hooks that
+ * were already registered, skipped or failed are not recorded.
+ */
+export function hookHistory(
+  previews: readonly HookPreview[],
+  result: ApplyResult,
+  now = new Date(),
+): HookHistoryEntry[] {
+  const done = new Set(
+    result.items.filter((item) => item.outcome === 'done').map((item) => item.id),
+  );
+  return previews
+    .filter((preview) => done.has(hookRegistrationId(preview.id)))
+    .map((preview) => ({
+      time: now.toISOString(),
+      kind: 'hook' as const,
+      id: preview.id,
+      agent: preview.agent,
+      event: preview.event,
+      config: preview.configFile,
+      script: preview.script,
+      sha256: sha256(preview.code),
+    }));
+}
 
 /** History lines for the skills a run actually installed. Failures are not recorded. */
 export function skillHistory(

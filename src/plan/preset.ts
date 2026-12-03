@@ -1,5 +1,6 @@
 import type { LoadedPreset } from '../collect/preset/repository.js';
 import { AGENTS, type AgentId } from '../external/agents.js';
+import { hookSpecs } from './hooks.js';
 import type { ChangeSpec } from './plan.js';
 import type { PathSelection } from './structure.js';
 import { renderTemplate } from './template.js';
@@ -51,6 +52,7 @@ export class PresetPlanError extends Error {
  * Change specs for the preset's own files and guidance templates. Files go
  * under the scripts path only; when it is not created they are shown as
  * skipped. Guidance goes into an extra block of the agent's guidance file.
+ * Selected hooks of selected agents add their scripts and registrations.
  * Throws before anything changes when a template cannot be rendered.
  */
 export function presetSpecs(choice: PresetChoice): ChangeSpec[] {
@@ -105,6 +107,7 @@ export function presetSpecs(choice: PresetChoice): ChangeSpec[] {
   }
 
   if (errors.length > 0) throw new PresetPlanError(errors);
+  specs.push(...hookSpecs(preset, selection, choice.agents, choice.hooks).specs);
   return specs;
 }
 

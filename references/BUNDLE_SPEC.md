@@ -114,9 +114,9 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - Claude는 `CLAUDE.md`, Antigravity·Codex·Pi는 `AGENTS.md`를 사용한다. 공통 본문과 README는 초기화 도구가 생성하며 preset guidance는 선택한 agent의 추가 관리 블록으로 삽입한다. 같은 AGENTS.md를 사용하는 복수 agent도 파일 충돌로 취급하지 않는다.
 - 안내 템플릿에는 `{{paths.instructions}}`, `{{paths.references}}`, `{{paths.output}}`, `{{paths.scripts}}`만 사용한다. 생성하지 않은 경로의 변수를 사용한 템플릿은 적용 전에 오류로 표시한다. 미지정 변수·표현식·코드 실행은 오류다.
 - 변수 값은 프로젝트 상대 경로다. 이 치환은 안내 문서에만 적용한다. 스크립트 코드를 문자열 치환하지 않는다.
-- hook은 agent의 설정 파일(예: settings)에 등록되며, hook 스크립트는 어댑터가 정한 위치에 배치하고 그 설정에서 참조한다. 배치 위치는 미정이며([SPEC.md](SPEC.md) §12) scripts 경로와 무관하다.
+- hook은 agent의 설정 파일에 등록되며, hook 스크립트는 어댑터가 정한 위치(`<agent 폴더>/hooks/agent-harness-initializer/`)에 배치하고 그 설정에서 참조한다. scripts 경로와 무관하다. 어댑터별 위치는 §6을 따른다.
 - hook의 `event`는 해당 agent 어댑터가 검증하는 값이다. 공통 이벤트 이름을 임의로 만들지 않는다.
-- 스크립트의 실행 방식과 경로 인코딩은 어댑터가 결정한다. preset이 셸 명령 문자열을 제공하지 않는다. 지원하지 않는 스크립트 유형은 선택 전에 표시한다.
+- 스크립트의 실행 방식과 경로 인코딩은 어댑터가 결정한다. preset이 셸 명령 문자열을 제공하지 않는다. hook 스크립트는 Node ES 모듈(`.mjs`)만 허용하며 다른 확장자는 검증 오류다.
 - hook 실행 시 프로젝트 루트와 확정 경로는 어댑터가 제공하는 환경 변수 `HARNESS_PROJECT_ROOT`, `HARNESS_INSTRUCTIONS_DIR`, `HARNESS_REFERENCES_DIR`, `HARNESS_OUTPUT_DIR`, `HARNESS_SCRIPTS_DIR`로 전달한다. 생성하지 않은 경로의 변수는 설정하지 않는다. 경로 값은 실행 환경에서 해석한 절대 경로이며 공유 설정에는 상대 경로만 저장한다. 이 전달을 보장할 수 없는 어댑터는 해당 hook을 지원하지 않는다.
 - hook 코드는 사용자가 선택한 agent의 권한으로 나중에 실행된다. 설치 미리보기에서 코드와 이벤트를 확인할 수 있어야 한다.
 
@@ -137,7 +137,19 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - 가져오기: `https://` URL만 허용하고 URL에 사용자 이름·토큰·`?`·`#`을 넣을 수 없다. ref는 `git ls-remote`로 commit을 해석하고(태그는 peel), 해당 commit만 `--depth=1`로 가져온다. 템플릿 없는 `git init`, 빈 `core.hooksPath`, `core.symlinks=false`(링크는 일반 파일로), LFS 필터 비활성, submodule 미사용, 인증 프롬프트 비활성.
 - 내장 기본 preset `default`: 기본 경로 네 개, DB 끔, skills·hooks·files·guidance 없음.
 - preset guidance는 해당 agent 안내 파일의 `preset-<id>` 관리 블록에 들어가며, 선택한 agent의 항목만 적용한다.
-- hook 이벤트는 agent 어댑터가 검증한다. 어댑터가 hook을 지원하기 전까지(지시서 0010) 모든 hook은 미지원으로 표시되어 선택되지 않는다.
+- hook 어댑터(2026-12-03 공식 문서 확인, [SPEC.md](SPEC.md) §13):
+
+  | agent | 설정 파일 | 스크립트 위치 | 등록 형식 |
+  |---|---|---|---|
+  | Claude | `.claude/settings.json` | `.claude/hooks/agent-harness-initializer/` | `hooks.<event>`에 `{ "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/…/run.mjs", "<id>"] }`(셸 없음) |
+  | Codex | `.codex/hooks.json` | `.codex/hooks/agent-harness-initializer/` | `hooks.<event>`에 git 루트 기준 셸 명령 |
+  | Antigravity | `.agents/hooks.json` | `.agents/hooks/agent-harness-initializer/` | 최상위 키 `agent-harness-initializer-<id>`, 도구 이벤트는 matcher `.*` |
+  | Pi | 없음 | — | TypeScript 확장만 있어 미지원 |
+
+- 이벤트는 어댑터가 공식 이벤트 목록으로 검증한다. 목록에 없는 이벤트와 어댑터가 없는 agent의 hook은 미지원으로 표시되어 선택되지 않는다. matcher는 v1에서 지정하지 않는다(모든 발생).
+- 모든 hook은 `node run.mjs <id>`로 실행된다. `run.mjs`는 자기 위치에서 프로젝트 루트를 구하고 `HARNESS_PROJECT_ROOT`와 생성한 경로의 `HARNESS_*_DIR`만 설정한 뒤(물려받은 다른 `HARNESS_*_DIR`는 제거) `<id>.mjs`를 실행하며 stdin·stdout·stderr·종료 코드를 그대로 전달한다. 파일에는 상대 경로만 들어 있다.
+- 등록은 안정적인 식별(Claude: runner 인자와 id, Codex: 명령 문자열, Antigravity: hook 이름)로 중복을 막고 기존 항목을 보존한다. JSON이 아니거나 같은 이름이 다른 내용이면 충돌로 표시하고 수정하지 않는다. 설정은 임시 파일에서 JSON을 검증한 뒤 교체하고 원본은 `.harness/backups/`에 남긴다.
+- Codex는 프로젝트를 신뢰하고 각 hook을 `/hooks`에서 검토·신뢰해야 실행한다. 미리보기에서 이를 안내한다.
 - `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 선택한 `skills`(`revision`은 `null`. lock은 설치 전에 만들어지며, 해석된 commit은 skills CLI의 `skills-lock.json`과 `.harness/history.jsonl`에 남는다).
 
 ## 7. 프로젝트 설정과 설치 이력
@@ -148,7 +160,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 |---|---|---|
 | `harness.json` | schemaVersion, 선택한 소스·preset ID, 최종 경로·DB·agent·skills·hooks 선택 | 포함 |
 | `harness.lock.json` | schemaVersion, 해석된 commit, preset 버전, manifest·설치 파일 SHA-256 | 포함 |
-| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나(`time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`), 설치에 성공한 것만 | 제외 |
+| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나. skill: `time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`. hook: `time`·`kind`·`id`·`agent`·`event`·`config`·`script`·`sha256`. 이번 적용에서 설치·등록한 것만 | 제외 |
 | `.harness/plan.json` | 중단·부분 실패 시 재시도할 적용 계획 | 제외 |
 | `.harness/backups/` | 도구가 수정한 기존 파일의 복구 사본 | 제외 |
 

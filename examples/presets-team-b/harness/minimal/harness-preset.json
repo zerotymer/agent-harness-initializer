@@ -14,7 +14,22 @@
     "database": false
   },
   "skills": [],
-  "hooks": [],
+  "hooks": [
+    {
+      "id": "session-note",
+      "agent": "antigravity",
+      "event": "SessionStart",
+      "source": "hooks/session-note.mjs",
+      "selected": true
+    },
+    {
+      "id": "pi-start",
+      "agent": "pi",
+      "event": "session_start",
+      "source": "hooks/pi-start.mjs",
+      "selected": true
+    }
+  ],
   "files": [
     {
       "id": "check",
