@@ -6,3 +6,4 @@
 export * from './git.js';
 export * from './agent-selection.js';
 export * from './preset/index.js';
+export * from './project-state.js';

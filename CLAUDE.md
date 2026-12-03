@@ -31,6 +31,8 @@ Hook adapters (Claude, Codex, Antigravity; Pi has none) live in `external/hooks.
 
 Permission rules (instruction 0013) use one common model (`external/permissions.ts`: rules, provisional built-in bundles, Claude and Codex adapters); `plan/permissions.ts` resolves bundles, preset sets and user rules into a Claude `json-merge` and a Codex rules file.
 
+Reruns (instruction 0011) read the state every time: `collect/project-state.ts` tells fresh, interrupted (unfinished `.harness/plan.json`), initialized (read-only verification against the lock's `files`, `generated` and `blocks`) and broken apart. `plan/stored-plan.ts` is the saved plan; `apply/session.ts` applies it, records each outcome and retries only unfinished items.
+
 
 - The workflow was scaffolded once by agent-harness-tui, which has since been removed. Nothing regenerates or checks these files any more: this document, `CLAUDE_ko.md`, `.gitignore` and the `instructions/agent-db.*` scripts are all edited by hand.
 - `CLAUDE.md` and `CLAUDE_ko.md` are an English/Korean pair: when you change one, make the same change in the other.

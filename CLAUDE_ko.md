@@ -27,6 +27,8 @@ hook 어댑터(Claude·Codex·Antigravity, Pi는 없음)는 `external/hooks.ts`�
 
 권한 규칙(지시서 0013)은 공통 모델 하나를 쓴다(`external/permissions.ts`: 규칙, 임시 내장 묶음, Claude·Codex 어댑터). `plan/permissions.ts`가 묶음·preset 설정·사용자 규칙을 Claude `json-merge`와 Codex 규칙 파일로 바꾼다.
 
+재실행(지시서 0011)은 매번 상태를 읽는다. `collect/project-state.ts`가 미초기화, 중단(미완료 `.harness/plan.json`), 초기화 완료(lock의 `files`·`generated`·`blocks`와 비교하는 읽기 전용 검증), 손상을 구분한다. `plan/stored-plan.ts`는 저장된 계획이고 `apply/session.ts`가 이를 적용하며 항목별 결과를 기록하고 미완료 항목만 재시도한다.
+
 
 - 이 작업 흐름은 agent-harness-tui로 한 번 초기 설정했으며, 그 도구는 이후 제거되었다. 이제 이 파일들을 다시 생성하거나 검사하는 도구는 없다. 이 문서, `CLAUDE.md`, `.gitignore`, `instructions/agent-db.*` 스크립트는 모두 직접 편집한다.
 - `CLAUDE.md`와 `CLAUDE_ko.md`는 영어·한국어 쌍이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.

@@ -52,7 +52,8 @@ function bare(line: string): string {
   return line.replace(/\r?\n$/, '').trim();
 }
 
-function normalizeContent(content: string): string {
+/** Block content as compared and hashed: LF line ends, no trailing newlines. */
+export function normalizeContent(content: string): string {
   return content.replace(/\r\n/g, '\n').replace(/\n+$/, '');
 }
 
