@@ -24,6 +24,20 @@ export type ChangeSpec =
       readonly path: string;
       readonly reason: string;
     }
+  /**
+   * Merges into a JSON object file (agent hook settings), keeping everything
+   * else. Several merges may target one file; each sees the previous result.
+   */
+  | {
+      readonly kind: 'json-merge';
+      readonly id: string;
+      readonly path: string;
+      readonly merge: (
+        config: Record<string, unknown>,
+      ) =>
+        | { readonly ok: true; readonly value: Record<string, unknown>; readonly changed: boolean }
+        | { readonly ok: false; readonly reason: string };
+    }
   | {
       readonly kind: 'managed-block';
       readonly id: string;
@@ -115,9 +129,11 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
     const target =
       spec.kind === 'managed-block'
         ? `block:${spec.syntax}:${spec.blockId ?? ''}`
-        : spec.kind === 'database'
-          ? 'file'
-          : spec.kind;
+        : spec.kind === 'json-merge'
+          ? `json:${spec.id}`
+          : spec.kind === 'database'
+            ? 'file'
+            : spec.kind;
     const existing = targets.get(key) ?? [];
     // Several different blocks may share a file; a whole file or directory owns its path.
     const owned = (value: string) => value === 'file' || value === 'directory';
@@ -219,6 +235,8 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
           overwritable: true,
         };
       }
+    } else if (spec.kind === 'json-merge') {
+      change = mergeJson(spec, base, state.text);
     } else {
       const result = upsertBlock(state.text, blockMarkers(spec.syntax, spec.blockId), spec.content);
       if (result.action === 'invalid') change = blocked(spec, path, result.reason);
@@ -241,6 +259,36 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
   }
 
   return { root, changes };
+}
+
+/** Text for a JSON settings file: two-space indent and a final newline. */
+export function formatJson(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function mergeJson(
+  spec: Extract<ChangeSpec, { kind: 'json-merge' }>,
+  base: Pick<PlannedChange, 'spec' | 'path' | 'baseline' | 'overwritable'>,
+  text: string | undefined,
+): PlannedChange {
+  let current: unknown = {};
+  if (text !== undefined) {
+    try {
+      current = JSON.parse(text);
+    } catch {
+      return blocked(spec, base.path, 'JSON으로 읽을 수 없어 수정하지 않습니다.');
+    }
+  }
+  if (typeof current !== 'object' || current === null || Array.isArray(current)) {
+    return blocked(spec, base.path, 'JSON 객체가 아니어서 수정하지 않습니다.');
+  }
+  const merged = spec.merge(current as Record<string, unknown>);
+  if (!merged.ok) return blocked(spec, base.path, merged.reason);
+  if (!merged.changed) return { ...base, action: 'skip', reason: '이미 등록되어 있습니다.' };
+  const next = formatJson(merged.value);
+  return text === undefined
+    ? { ...base, action: 'create', next }
+    : { ...base, action: 'update', next, current: text };
 }
 
 /** Records the user's choice for a conflicting change. Returns a new plan. */

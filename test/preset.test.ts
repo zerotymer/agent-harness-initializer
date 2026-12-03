@@ -183,10 +183,13 @@ describe('loading repositories', () => {
       'presets/basic/scripts/task-helper.mjs',
     );
     const research = await load(TEAM_A, 'research');
-    expect(research.unsupported).toEqual([
-      expect.objectContaining({ kind: 'hook', id: 'task-start' }),
-    ]);
+    expect(research.unsupported).toEqual([]);
     expect(presetDefaults(research).hooks).toEqual([]);
+    const minimal = await load(TEAM_B, 'minimal');
+    expect(minimal.unsupported).toEqual([
+      expect.objectContaining({ kind: 'hook', id: 'pi-start' }),
+    ]);
+    expect(presetDefaults(minimal).hooks).toEqual(['session-note']);
   });
 
   it.each([

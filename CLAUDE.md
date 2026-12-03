@@ -27,6 +27,8 @@ Presets (BUNDLE_SPEC) are loaded in `collect/preset/` (JSON Schema via ajv, git 
 
 Skills are installed by `external/skills.ts` through `npx skills`, pinned to the version whose contract was checked (`SKILLS_CLI`, SPEC §13). Installed skills are appended to `.harness/history.jsonl` by `apply/history.ts`.
 
+Hook adapters (Claude, Codex, Antigravity; Pi has none) live in `external/hooks.ts`; `plan/hooks.ts` turns selected hooks into a runner, scripts and `json-merge` registrations, and registered hooks are appended to the same history.
+
 
 - The workflow was scaffolded once by agent-harness-tui, which has since been removed. Nothing regenerates or checks these files any more: this document, `CLAUDE_ko.md`, `.gitignore` and the `instructions/agent-db.*` scripts are all edited by hand.
 - `CLAUDE.md` and `CLAUDE_ko.md` are an English/Korean pair: when you change one, make the same change in the other.

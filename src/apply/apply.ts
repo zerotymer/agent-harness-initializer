@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, copyFile, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DATABASE_SCHEMA } from '../plan/database.js';
@@ -58,10 +58,12 @@ async function writeAtomic(
   absolute: string,
   content: string,
   mode: number | undefined,
+  validate?: (written: string) => void,
 ): Promise<void> {
   const temporary = `${absolute}.ahi-${randomBytes(4).toString('hex')}.tmp`;
   try {
     await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' });
+    validate?.(await readFile(temporary, 'utf8'));
     if (mode !== undefined) await chmod(temporary, mode);
     await rename(temporary, absolute);
   } catch (error) {
@@ -107,6 +109,7 @@ async function applyChange(
   change: PlannedChange,
   backupDir: string,
   applyId: string,
+  backedUp: Map<string, string>,
 ): Promise<{ backup?: string }> {
   const link = await checkNoSymlinks(root, change.path);
   if (!link.ok) throw new Error(link.reason);
@@ -135,10 +138,22 @@ async function applyChange(
   if (actual === null) {
     await mkdir(dirname(absolute), { recursive: true });
   } else {
-    copy = await backup(root, backupDir, applyId, change.path);
+    // Several changes may touch one file; only the first copy holds the original.
+    copy = backedUp.get(change.path);
+    if (copy === undefined) {
+      copy = await backup(root, backupDir, applyId, change.path);
+      backedUp.set(change.path, copy);
+    }
     mode = (await stat(absolute)).mode & 0o7777;
   }
-  await writeAtomic(absolute, change.next, mode);
+  // Agent settings are checked in the temporary file before they replace the original.
+  const validate =
+    change.spec.kind === 'json-merge'
+      ? (written: string) => {
+          JSON.parse(written);
+        }
+      : undefined;
+  await writeAtomic(absolute, change.next, mode, validate);
   return copy === undefined ? {} : { backup: copy };
 }
 
@@ -155,6 +170,7 @@ export async function applyPlan(plan: Plan, options: ApplyOptions = {}): Promise
   const backupDir = options.backupDir ?? DEFAULT_BACKUP_DIR;
   const items: ItemResult[] = [];
   let stopped = false;
+  const backedUp = new Map<string, string>();
 
   for (const change of plan.changes) {
     const base = { id: change.spec.id, path: change.path };
@@ -166,7 +182,7 @@ export async function applyPlan(plan: Plan, options: ApplyOptions = {}): Promise
       result = { ...base, outcome: 'skipped' };
     } else {
       try {
-        const { backup: copy } = await applyChange(plan.root, change, backupDir, applyId);
+        const { backup: copy } = await applyChange(plan.root, change, backupDir, applyId, backedUp);
         result = { ...base, outcome: 'done', ...(copy === undefined ? {} : { backup: copy }) };
       } catch (error) {
         stopped = true;

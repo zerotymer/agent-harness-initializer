@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { AGENT_IDS, type AgentId } from '../../external/agents.js';
+import { hookSupport } from '../../external/hooks.js';
 import { checkNoSymlinks, isNotFound, normalizeRelativePath } from '../../plan/paths.js';
 import { validateSelection } from '../../plan/structure.js';
 import { templateVariables } from '../../plan/template.js';
@@ -170,14 +171,14 @@ export async function loadPreset(root: string, entry: RegistryEntry): Promise<Lo
     }
   }
   for (const hook of manifest.hooks) {
-    // Events are validated by agent adapters (instruction 0010); none is registered yet.
-    unsupported.push({
-      kind: 'hook',
-      id: hook.id,
-      reason: known(hook.agent)
-        ? `${hook.agent} 어댑터가 아직 hook 이벤트를 지원하지 않습니다: ${hook.event}`
-        : `알 수 없는 agent 어댑터입니다: ${hook.agent}`,
-    });
+    // Hook scripts run as `node <script>` on every OS (BUNDLE_SPEC §5).
+    if (!hook.source.endsWith('.mjs')) {
+      errors.push(`${where}: ${hook.id}의 source는 Node 스크립트(.mjs)여야 합니다: ${hook.source}`);
+    }
+    const reason = known(hook.agent)
+      ? hookSupport(hook.agent, hook.event)
+      : `알 수 없는 agent 어댑터입니다: ${hook.agent}`;
+    if (reason !== undefined) unsupported.push({ kind: 'hook', id: hook.id, reason });
   }
   for (const item of manifest.guidance) {
     if (!known(item.agent)) {

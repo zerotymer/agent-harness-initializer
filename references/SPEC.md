@@ -305,13 +305,11 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 
 ## 12. 미결정 사항
 
-- 네 agent의 지원 버전·OS별 설치 방법과 제공 hook 목록.
-- hook 스크립트의 배치 위치.
+- 네 agent의 지원 버전·OS별 설치 방법과 제공 hook 목록. (hook 스크립트 위치와 이벤트 계약은 0010에서 결정: §13)
 - 완료 처리 스크립트 제공 여부와 자동화 범위.
 - DB 생성 스크립트(추후 공유)에 따른 최종 스키마.
 - 기본 skills 목록, skills CLI 지원 버전과 설치 옵션.
 - 기본 preset 저장소와 최초 배포할 preset 목록.
-- agent별 hook 이벤트 계약.
 
 ## 13. 요구사항 출처
 
@@ -356,3 +354,11 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 - preset에 `names`가 있으면 `--yes --json`으로 무인 실행하고 JSON 결과(`installed`·`failed`·`skipped`)로 skill별 성공을 판정한다. `names`가 없으면 CLI의 skill 선택 화면이 필요하므로 TUI를 내려 터미널을 넘기고 끝나면 복귀한다.
 - CLI는 선택 화면에서 취소해도 종료 코드 0으로 끝난다. 대화형 실행의 결과는 프로젝트의 `skills-lock.json` 변경으로 판정하고, 바뀐 것이 없으면 취소로 본다. 전역 설치는 이름을 확인하지 않는다.
 - 프로젝트 설치 시 CLI가 `skills-lock.json`(공유 파일)에 해석된 `commit`을 기록한다. 도구는 이를 `.harness/history.jsonl`에만 옮겨 적고, `harness.lock.json`의 skills `revision`은 적용 전에 만들어지므로 `null`로 둔다.
+
+2026-12-03 지시서 0010에서 사용자 결정과 공식 문서로 정한 hook 계약:
+
+- 사용자 결정: 설치·선택된 agent 중 공식 hook 계약이 확인된 agent마다 어댑터를 둔다. 스크립트는 agent 설정 폴더의 `hooks/agent-harness-initializer/`, Claude는 공유 설정 `.claude/settings.json`에 등록한다. 이벤트는 각 agent의 공식 이름 전체를 허용하고 스크립트는 Node `.mjs`만 허용한다.
+- Claude Code([hooks](https://code.claude.com/docs/en/hooks)): `.claude/settings.json`의 `hooks`, exec 형식(`command`+`args`, 셸 없음)과 `${CLAUDE_PROJECT_DIR}`. 실제 Claude Code 세션에서 공백·한글 경로의 SessionStart hook 실행과 `HARNESS_*` 전달을 확인했다.
+- Codex([hooks](https://developers.openai.com/codex/hooks)): `.codex/hooks.json`, 명령 문자열은 세션 cwd에서 실행되며 문서 권장대로 git 루트 기준 경로를 쓴다. 신뢰한 프로젝트에서만 읽고 hook별 `/hooks` 검토가 필요하다.
+- Antigravity([hooks](https://antigravity.google/docs/hooks)): `.agents/hooks.json`, hook 이름이 최상위 키. 이벤트 `SessionStart`·`PreToolUse`·`PostToolUse`·`PreInvocation`·`PostInvocation`·`Stop`. 명령의 작업 디렉터리는 문서 예시(상대 경로)에 따라 작업 공간 루트로 가정했다.
+- Pi: 선언형 hook 없이 TypeScript 확장(`.pi/extensions/`)만 제공해 미지원.
