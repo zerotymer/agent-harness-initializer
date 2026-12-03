@@ -152,7 +152,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - 등록은 안정적인 식별(Claude: runner 인자와 id, Codex: 명령 문자열, Antigravity: hook 이름)로 중복을 막고 기존 항목을 보존한다. JSON이 아니거나 같은 이름이 다른 내용이면 충돌로 표시하고 수정하지 않는다. 설정은 임시 파일에서 JSON을 검증한 뒤 교체하고 원본은 `.harness/backups/`에 남긴다.
 - Codex는 프로젝트를 신뢰하고 각 hook을 `/hooks`에서 검토·신뢰해야 실행한다. 미리보기에서 이를 안내한다.
 - 권한 규칙(지시서 0013, [SPEC.md](SPEC.md) §13): 내장 묶음, preset의 `permissions`, 사용자가 TUI에서 추가한 공통 규칙을 합쳐 중복을 제거한다. Claude는 `.claude/settings.json`의 `permissions.allow`·`ask`·`deny`에 `Bash(<토큰> *)`·`Read(./<glob>)`·`Edit(./<glob>)`로 병합하고, Codex는 도구 전용 `.codex/rules/agent-harness-initializer.rules`에 `prefix_rule`(allow·prompt·forbidden)로 쓴다. Codex는 파일 규칙이 없어 `read`·`edit`는 적용하지 않고 미리보기에 표시한다. Antigravity·Pi는 지원하지 않는다. 허용 규칙은 두 토큰 이상이어야 하고 셸 문법·`*`·프로젝트 밖 경로는 거부한다. 내장 묶음(`git-read`·`git-write-ask`·`npm-scripts`·`protect-secrets`·`no-destructive`)과 기본 선택(`protect-secrets`)은 임시값이며 이후 갱신한다. 전역 동작 설정(`defaultMode`·`approval_policy`·`sandbox_mode`)은 바꾸지 않는다.
-- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 권한을 고른 경우 `permissions.sha256`(해석된 규칙의 해시), 선택한 `skills`(`revision`은 `null`. lock은 설치 전에 만들어지며, 해석된 commit은 skills CLI의 `skills-lock.json`과 `.harness/history.jsonl`에 남는다).
+- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 권한을 고른 경우 `permissions.sha256`(해석된 규칙의 해시), 재실행 검증용 `generated`(도구가 통째로 만든 파일: `id`·`path`·`sha256`, 보존 파일·설정 파일·preset 파일 제외)와 `blocks`(관리 블록: `id`·`path`·`syntax`·`block`·`sha256`, 줄바꿈을 LF로 맞추고 끝 줄바꿈을 뺀 본문의 해시), 선택한 `skills`(`revision`은 `null`. lock은 설치 전에 만들어지며, 해석된 commit은 skills CLI의 `skills-lock.json`과 `.harness/history.jsonl`에 남는다).
 
 ## 7. 프로젝트 설정과 설치 이력
 
@@ -172,6 +172,10 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - agent가 없어 경로만 적용한 경우 `harness.json`을 생성하지 않는다. 이후 재실행은 미초기화 프로젝트로 취급한다.
 
 설정 파일이 있고 `.harness/`가 없는 경우(예: clone 직후) 기존 파일을 읽기 전용으로 검사한다. lock의 해시와 다르면 충돌로 표시하며 덮어쓰기·재초기화·자동 복구를 허용하지 않는다. 초기 설정 완료 후에는 요약과 읽기 전용 검증만 제공한다. preset 교체, 경로 변경, skills·hooks 추가/제거는 [BACKLOG.md](BACKLOG.md)의 후속 범위다.
+
+재실행 판정은 저장값이 아니라 실행할 때 읽은 파일로 한다(지시서 0011): `.harness/plan.json`에 미완료 항목이 있으면 중단 상태, 아니면 `harness.json`이 있으면 초기화 완료(clone 직후처럼 `.harness/`가 없어도 같음), 둘 다 없으면 미초기화다. 읽을 수 없는 설정·계획 파일은 추측하지 않고 오류로 표시한다. 완료 상태의 검증은 lock의 `files`·`generated`·`blocks`를 현재 파일과 비교해 수정됨·없음을 충돌로 보고하며 아무것도 쓰지 않는다. DB는 공유되지 않으므로 없으면 안내만 한다. agent 설정 파일(`json-merge`로 병합한 hook·권한)은 사용자가 편집하는 파일이라 비교하지 않는다.
+
+`.harness/plan.json`(`schemaVersion` 1)은 적용 전에 저장하는 검토된 계획이다. 항목별 `id`·`kind`·`path`·`action`·`baseline`·`next`(쓸 내용)·`resolution`·`outcome`(`pending`·`done`·`skipped`·`failed`)·`error`와 완료 시 추가할 이력, 외부 설치(skills) 항목별 `request`·`status`(`pending`·`running`·`installed`·`failed`·`cancelled`·`skipped`)를 담고 항목마다 갱신한다. 재시도는 미완료 항목만 저장된 내용으로 다시 적용하며 각 항목의 baseline 해시가 현재 파일과 같아야 쓴다. 다르면 실패로 남기고 미리 표시한다. 완료 후 바뀐 파일도 표시만 한다. 외부 설치는 로컬 항목이 모두 끝난 뒤 실행하고, 실행 직전 `running`으로 기록한다. 다음 실행에서 `running`이 남아 있으면 결과 불명확으로 보고 사용자가 설치됨·재시도·포기를 정하기 전에는 재시도하지 않는다. 재시도는 새 apply ID로 백업해 첫 실행의 원본 백업을 보존한다.
 
 중단·부분 실패 상태는 `.harness/plan.json`의 동일 계획에서 미완료 항목만 명시적으로 재시도한다. 재시도 중 경로·agent·preset·설치 선택을 바꿀 수 없다. 성공한 항목은 재실행하지 않으며 완료된 초기화를 다시 적용하는 기능으로 사용하지 않는다. 이 방식의 검증은 [BACKLOG.md](BACKLOG.md) B-004에서 다룬다.
 

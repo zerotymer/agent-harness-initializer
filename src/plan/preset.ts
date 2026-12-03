@@ -2,6 +2,7 @@ import type { LoadedPreset } from '../collect/preset/repository.js';
 import { AGENTS, type AgentId } from '../external/agents.js';
 import { hookSpecs } from './hooks.js';
 import { type PermissionChoice, permissionSpecs, resolvePermissions } from './permissions.js';
+import { type BlockSyntax, normalizeContent } from './managed-block.js';
 import { sha256 } from './plan.js';
 import type { ChangeSpec } from './plan.js';
 import type { PathSelection } from './structure.js';
@@ -156,9 +157,15 @@ export function harnessConfig(choice: PresetChoice, source: RecordedSource): str
 
 /**
  * `harness.lock.json`: source revision, preset version and hashes of the
- * manifest and selected files. Never install results.
+ * manifest and selected files. Never install results. With the plan's specs
+ * it also hashes the tool-owned files and managed blocks, which a rerun
+ * verifies read-only (instruction 0011).
  */
-export function harnessLock(choice: PresetChoice, source: RecordedSource): string {
+export function harnessLock(
+  choice: PresetChoice,
+  source: RecordedSource,
+  specs: readonly ChangeSpec[] = [],
+): string {
   const { preset } = choice;
   const hashed = (id: string, source: string) => {
     const found = preset.files.get(source);
@@ -204,11 +211,52 @@ export function harnessLock(choice: PresetChoice, source: RecordedSource): strin
           },
         }),
   };
-  return `${JSON.stringify(lock, null, 2)}\n`;
+  return `${JSON.stringify({ ...lock, ...lockedOutputs(specs) }, null, 2)}\n`;
 }
 
-/** Shared settings files. Not written without agents (SPEC §5). */
-export function settingsSpecs(choice: PresetChoice, source: RecordedSource): ChangeSpec[] {
+/**
+ * Whole files the tool owns (not kept-existing files such as the completion
+ * log, not the settings files themselves, not preset files already listed)
+ * and managed blocks, with content hashes.
+ */
+function lockedOutputs(specs: readonly ChangeSpec[]): {
+  generated: { id: string; path: string; sha256: string }[];
+  blocks: { id: string; path: string; syntax: BlockSyntax; block: string; sha256: string }[];
+} {
+  const generated = specs.flatMap((spec) =>
+    spec.kind === 'file' &&
+    spec.keepExisting !== true &&
+    spec.path !== HARNESS_CONFIG_FILE &&
+    spec.path !== HARNESS_LOCK_FILE &&
+    !spec.id.startsWith('preset-file-')
+      ? [{ id: spec.id, path: spec.path, sha256: sha256(spec.content) }]
+      : [],
+  );
+  const blocks = specs.flatMap((spec) =>
+    spec.kind === 'managed-block'
+      ? [
+          {
+            id: spec.id,
+            path: spec.path,
+            syntax: spec.syntax,
+            block: spec.blockId ?? '',
+            sha256: sha256(normalizeContent(spec.content)),
+          },
+        ]
+      : [],
+  );
+  return { generated, blocks };
+}
+
+/**
+ * Shared settings files. Not written without agents (SPEC §5). Pass the
+ * rest of the plan's specs so the lock covers what a rerun verifies.
+ */
+export function settingsSpecs(
+  choice: PresetChoice,
+  source: RecordedSource,
+  specs: readonly ChangeSpec[] = [],
+): ChangeSpec[] {
   if (choice.agents.length === 0) return [];
   return [
     {
@@ -221,7 +269,7 @@ export function settingsSpecs(choice: PresetChoice, source: RecordedSource): Cha
       kind: 'file',
       id: 'harness-lock',
       path: HARNESS_LOCK_FILE,
-      content: harnessLock(choice, source),
+      content: harnessLock(choice, source, specs),
     },
   ];
 }
