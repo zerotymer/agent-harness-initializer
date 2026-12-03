@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "basic",
+  "version": "1.0.0",
+  "name": "Basic Harness",
+  "description": "프로젝트 로컬 harness 초기 설정",
+  "license": "MIT",
+  "agents": ["claude", "codex"],
+  "defaults": {
+    "paths": {
+      "instructions": "instructions",
+      "references": "references",
+      "output": ".output",
+      "scripts": ".scripts"
+    },
+    "database": true
+  },
+  "skills": [],
+  "hooks": [],
+  "files": [
+    {
+      "id": "task-helper",
+      "source": "scripts/task-helper.mjs",
+      "destination": { "root": "scripts", "path": "task-helper.mjs" }
+    }
+  ],
+  "guidance": [
+    { "id": "claude-workflow", "agent": "claude", "source": "templates/claude.md" },
+    { "id": "codex-workflow", "agent": "codex", "source": "templates/codex.md" }
+  ],
+  "referenceLinks": []
+}

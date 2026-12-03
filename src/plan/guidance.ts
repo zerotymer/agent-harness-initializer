@@ -73,6 +73,10 @@ function pathRows(input: GuidanceInput): Row[] {
   if (selection.scripts !== undefined) {
     rows.push({ path: `${selection.scripts}/`, meaning: '스크립트', git: '포함' });
   }
+  rows.push(
+    { path: 'harness.json', meaning: '초기 설정 선택 결과', git: '포함' },
+    { path: 'harness.lock.json', meaning: '설정 출처·리비전·해시', git: '포함' },
+  );
   rows.push({
     path: `${HARNESS_DIR}/`,
     meaning: '초기화 도구의 로컬 설치 이력과 백업',

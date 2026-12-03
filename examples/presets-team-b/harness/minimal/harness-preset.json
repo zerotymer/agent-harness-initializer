@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "minimal",
+  "version": "2.1.0",
+  "name": "Minimal",
+  "description": "지시서와 스크립트만 준비",
+  "license": "Apache-2.0",
+  "agents": ["pi", "antigravity"],
+  "defaults": {
+    "paths": {
+      "instructions": "work/지시서",
+      "scripts": "tools"
+    },
+    "database": false
+  },
+  "skills": [],
+  "hooks": [],
+  "files": [
+    {
+      "id": "check",
+      "source": "files/check.mjs",
+      "destination": { "root": "scripts", "path": "harness/check.mjs" }
+    }
+  ],
+  "guidance": [{ "id": "pi-notes", "agent": "pi", "source": "files/pi.md" }],
+  "referenceLinks": []
+}

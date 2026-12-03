@@ -8,3 +8,5 @@ export * from './plan.js';
 export * from './structure.js';
 export * from './database.js';
 export * from './guidance.js';
+export * from './preset.js';
+export * from './template.js';

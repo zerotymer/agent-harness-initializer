@@ -131,6 +131,15 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 
 모든 소스·대상 경로는 정규화 후 루트 이탈, 심볼릭 링크, 중복 및 중첩 충돌을 확인한다. 가져오기 크기와 파일 수, 네트워크 시간에는 제한을 둔다. 제한의 기본 수치는 구현에서 명시한다. 저장소 설정이나 매니페스트에 임의 실행 기능을 추가하지 않는다.
 
+구현(지시서 0008)의 기본값과 동작:
+
+- 원격 가져오기 제한: git 명령마다 60초, 파일 2,000개, 전체 20MB. manifest·카탈로그 JSON은 1MB, manifest가 참조하는 파일은 각 1MB까지.
+- 가져오기: `https://` URL만 허용하고 URL에 사용자 이름·토큰·`?`·`#`을 넣을 수 없다. ref는 `git ls-remote`로 commit을 해석하고(태그는 peel), 해당 commit만 `--depth=1`로 가져온다. 템플릿 없는 `git init`, 빈 `core.hooksPath`, `core.symlinks=false`(링크는 일반 파일로), LFS 필터 비활성, submodule 미사용, 인증 프롬프트 비활성.
+- 내장 기본 preset `default`: 기본 경로 네 개, DB 끔, skills·hooks·files·guidance 없음.
+- preset guidance는 해당 agent 안내 파일의 `preset-<id>` 관리 블록에 들어가며, 선택한 agent의 항목만 적용한다.
+- hook 이벤트는 agent 어댑터가 검증한다. 어댑터가 hook을 지원하기 전까지(지시서 0010) 모든 hook은 미지원으로 표시되어 선택되지 않는다.
+- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 선택한 `skills`(`revision`은 확인 전까지 `null`).
+
 ## 7. 프로젝트 설정과 설치 이력
 
 상태는 가능한 한 저장하지 않고 실행할 때 현재 파일·설정·설치 상태를 읽어 판단한다.

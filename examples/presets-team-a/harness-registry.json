@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "basic",
+      "name": "Basic Harness",
+      "description": "지시서, DB와 스크립트 초기 설정",
+      "manifest": "presets/basic/harness-preset.json"
+    },
+    {
+      "id": "research",
+      "name": "Research Harness",
+      "description": "참고 문서 중심 설정. 스크립트 경로를 만들지 않음",
+      "manifest": "presets/research/harness-preset.json"
+    }
+  ]
+}

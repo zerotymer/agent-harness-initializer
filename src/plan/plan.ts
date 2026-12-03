@@ -17,6 +17,13 @@ export type ChangeSpec =
       readonly keepExisting?: boolean;
     }
   | { readonly kind: 'database'; readonly id: string; readonly path: string }
+  /** Shown in the plan as skipped, with a reason; nothing is read or written. */
+  | {
+      readonly kind: 'omitted';
+      readonly id: string;
+      readonly path: string;
+      readonly reason: string;
+    }
   | {
       readonly kind: 'managed-block';
       readonly id: string;
@@ -103,7 +110,7 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
     if (ids.has(spec.id)) throw new Error(`duplicate change id: ${spec.id}`);
     ids.add(spec.id);
     const checked = normalizeRelativePath(spec.path);
-    if (!checked.ok) continue;
+    if (!checked.ok || spec.kind === 'omitted') continue;
     const key = checked.path.toLowerCase();
     const target =
       spec.kind === 'managed-block'
@@ -127,6 +134,16 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
   const changes: PlannedChange[] = [];
 
   for (const spec of specs) {
+    if (spec.kind === 'omitted') {
+      changes.push({
+        spec,
+        path: spec.path,
+        action: 'skip',
+        reason: spec.reason,
+        overwritable: false,
+      });
+      continue;
+    }
     const checked = normalizeRelativePath(spec.path);
     if (!checked.ok) {
       changes.push(blocked(spec, spec.path, checked.reason));
