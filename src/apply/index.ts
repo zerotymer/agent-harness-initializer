@@ -3,3 +3,4 @@
  * blocks, backups under .harness/). The only module that writes project files.
  */
 export * from './apply.js';
+export * from './history.js';

@@ -177,7 +177,8 @@ export function harnessLock(choice: PresetChoice, source: RecordedSource): strin
     hooks: preset.manifest.hooks
       .filter((item) => choice.hooks.includes(item.id))
       .map((item) => hashed(item.id, item.source)),
-    // The skills CLI does not report resolved versions yet, so revisions are unknown.
+    // Written before skills are installed, so revisions are unknown here; the skills
+    // CLI records resolved commits in skills-lock.json and the tool in .harness/history.jsonl.
     skills: preset.manifest.skills
       .filter((item) => choice.skills.includes(item.id))
       .map((item) => ({ id: item.id, source: item.source, revision: null })),

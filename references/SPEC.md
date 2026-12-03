@@ -348,3 +348,11 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 - npm은 PATH에서 찾아 인수 배열로 실행한다. Windows의 `npm.cmd`는 `cmd.exe /d /c`로 실행하고 위험 문자가 든 경로는 거부한다. sudo·관리자 권한으로 실행하지 않으며 권한 오류는 npm prefix 설정을 안내한다.
 - Codex 설치 문서는 Windows 요구 사항을 "Windows 11 via WSL2"로 적는다. 네이티브 Windows 지원 범위는 배포 전 다시 확인한다.
 - Pi와 Codex의 버전 확인 플래그는 문서에 없어 `--version`으로 가정했다. Codex는 실제 환경에서 확인했다.
+
+2026-12-03 지시서 0009에서 skills CLI(`skills` 1.10.0, [vercel-labs/skills](https://github.com/vercel-labs/skills))의 `--help`와 `docs/commands.md`로 확인해 반영한 계약:
+
+- 명령: `npx --yes skills@1.10.0 add <source> --skill <name>… --agent <id>… [--global] --yes --json`. 버전을 고정하고, 확인한 옵션만 사용한다. 대상 프로젝트 루트에서 실행한다.
+- `--agent` 대응: Claude `claude-code`(`.claude/skills`), Codex `codex`, Pi `pi`, Antigravity `antigravity`(셋 다 `.agents/skills`). 네 agent 모두 지원한다.
+- preset에 `names`가 있으면 `--yes --json`으로 무인 실행하고 JSON 결과(`installed`·`failed`·`skipped`)로 skill별 성공을 판정한다. `names`가 없으면 CLI의 skill 선택 화면이 필요하므로 TUI를 내려 터미널을 넘기고 끝나면 복귀한다.
+- CLI는 선택 화면에서 취소해도 종료 코드 0으로 끝난다. 대화형 실행의 결과는 프로젝트의 `skills-lock.json` 변경으로 판정하고, 바뀐 것이 없으면 취소로 본다. 전역 설치는 이름을 확인하지 않는다.
+- 프로젝트 설치 시 CLI가 `skills-lock.json`(공유 파일)에 해석된 `commit`을 기록한다. 도구는 이를 `.harness/history.jsonl`에만 옮겨 적고, `harness.lock.json`의 skills `revision`은 적용 전에 만들어지므로 `null`로 둔다.

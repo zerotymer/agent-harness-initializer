@@ -138,7 +138,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - 내장 기본 preset `default`: 기본 경로 네 개, DB 끔, skills·hooks·files·guidance 없음.
 - preset guidance는 해당 agent 안내 파일의 `preset-<id>` 관리 블록에 들어가며, 선택한 agent의 항목만 적용한다.
 - hook 이벤트는 agent 어댑터가 검증한다. 어댑터가 hook을 지원하기 전까지(지시서 0010) 모든 hook은 미지원으로 표시되어 선택되지 않는다.
-- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 선택한 `skills`(`revision`은 확인 전까지 `null`).
+- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 선택한 `skills`(`revision`은 `null`. lock은 설치 전에 만들어지며, 해석된 commit은 skills CLI의 `skills-lock.json`과 `.harness/history.jsonl`에 남는다).
 
 ## 7. 프로젝트 설정과 설치 이력
 
@@ -148,7 +148,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 |---|---|---|
 | `harness.json` | schemaVersion, 선택한 소스·preset ID, 최종 경로·DB·agent·skills·hooks 선택 | 포함 |
 | `harness.lock.json` | schemaVersion, 해석된 commit, preset 버전, manifest·설치 파일 SHA-256 | 포함 |
-| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함 | 제외 |
+| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나(`time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`), 설치에 성공한 것만 | 제외 |
 | `.harness/plan.json` | 중단·부분 실패 시 재시도할 적용 계획 | 제외 |
 | `.harness/backups/` | 도구가 수정한 기존 파일의 복구 사본 | 제외 |
 
