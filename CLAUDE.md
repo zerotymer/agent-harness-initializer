@@ -23,6 +23,8 @@ Modules in `src/` follow SPEC §10's separation, and only `apply` may write proj
 - `external/`: agent install, `npx skills` and hook registration through agent adapters, with argument arrays, never shell strings.
 - `app/`: Ink screens. `cli.tsx` refuses to render without a TTY (`terminal.ts`) and relies on Ink to restore the terminal on exit.
 
+Presets (BUNDLE_SPEC) are loaded in `collect/preset/` (JSON Schema via ajv, git fetch without running repository code) and turned into specs by `plan/preset.ts`. `examples/presets-team-a` and `presets-team-b` are two example preset repositories that the tests use as local sources and as git remotes.
+
 
 - The workflow was scaffolded once by agent-harness-tui, which has since been removed. Nothing regenerates or checks these files any more: this document, `CLAUDE_ko.md`, `.gitignore` and the `instructions/agent-db.*` scripts are all edited by hand.
 - `CLAUDE.md` and `CLAUDE_ko.md` are an English/Korean pair: when you change one, make the same change in the other.

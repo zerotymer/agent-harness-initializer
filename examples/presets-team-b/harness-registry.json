@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "minimal",
+      "name": "Minimal",
+      "description": "다른 배포자의 최소 설정. 경로 이름이 기본값과 다름",
+      "manifest": "harness/minimal/harness-preset.json"
+    }
+  ]
+}

@@ -19,6 +19,8 @@
 - `external/`: agent 설치, `npx skills`, agent 어댑터를 통한 hook 등록. 명령은 셸 문자열이 아닌 인자 배열로 실행한다.
 - `app/`: Ink 화면. `cli.tsx`는 TTY가 없으면 화면을 띄우지 않고(`terminal.ts`), 종료 시 터미널 복원은 Ink에 맡긴다.
 
+preset(BUNDLE_SPEC)은 `collect/preset/`에서 읽고(ajv로 JSON Schema 검증, 저장소 코드를 실행하지 않는 git 가져오기) `plan/preset.ts`에서 변경 항목으로 바꾼다. `examples/presets-team-a`·`presets-team-b`는 예제 preset 저장소 두 개이며 테스트가 로컬 소스와 git 원격으로 사용한다.
+
 
 - 이 작업 흐름은 agent-harness-tui로 한 번 초기 설정했으며, 그 도구는 이후 제거되었다. 이제 이 파일들을 다시 생성하거나 검사하는 도구는 없다. 이 문서, `CLAUDE.md`, `.gitignore`, `instructions/agent-db.*` 스크립트는 모두 직접 편집한다.
 - `CLAUDE.md`와 `CLAUDE_ko.md`는 영어·한국어 쌍이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.

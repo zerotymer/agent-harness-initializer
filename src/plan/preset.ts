@@ -1,0 +1,205 @@
+import type { LoadedPreset } from '../collect/preset/repository.js';
+import { AGENTS, type AgentId } from '../external/agents.js';
+import type { ChangeSpec } from './plan.js';
+import type { PathSelection } from './structure.js';
+import { renderTemplate } from './template.js';
+
+/** What the user ends up with after adjusting the preset defaults. */
+export interface PresetChoice {
+  readonly preset: LoadedPreset;
+  readonly selection: PathSelection;
+  readonly database: boolean;
+  /** Installed, selected agents. A preset never changes these. */
+  readonly agents: readonly AgentId[];
+  readonly skills: readonly string[];
+  readonly hooks: readonly string[];
+}
+
+/** The preset's defaults as a starting point for the path and DB screen. */
+export function presetDefaults(preset: LoadedPreset): {
+  selection: PathSelection;
+  database: boolean;
+  skills: string[];
+  hooks: string[];
+} {
+  const { paths, database } = preset.manifest.defaults;
+  const unsupportedHooks = new Set(
+    preset.unsupported.filter((item) => item.kind === 'hook').map((item) => item.id),
+  );
+  return {
+    selection: {
+      instructions: paths.instructions,
+      references: paths.references,
+      output: paths.output,
+      scripts: paths.scripts,
+    },
+    database,
+    skills: preset.manifest.skills.filter((skill) => skill.selected).map((skill) => skill.id),
+    hooks: preset.manifest.hooks
+      .filter((hook) => hook.selected && !unsupportedHooks.has(hook.id))
+      .map((hook) => hook.id),
+  };
+}
+
+export class PresetPlanError extends Error {
+  constructor(readonly errors: readonly string[]) {
+    super(errors.join('\n'));
+  }
+}
+
+/**
+ * Change specs for the preset's own files and guidance templates. Files go
+ * under the scripts path only; when it is not created they are shown as
+ * skipped. Guidance goes into an extra block of the agent's guidance file.
+ * Throws before anything changes when a template cannot be rendered.
+ */
+export function presetSpecs(choice: PresetChoice): ChangeSpec[] {
+  const { preset, selection } = choice;
+  const specs: ChangeSpec[] = [];
+  const errors: string[] = [];
+  const file = (source: string) => {
+    const found = preset.files.get(source);
+    if (found === undefined) throw new Error(`preset file was not loaded: ${source}`);
+    return found;
+  };
+
+  for (const item of preset.manifest.files) {
+    const scripts = selection.scripts;
+    if (scripts === undefined) {
+      specs.push({
+        kind: 'omitted',
+        id: `preset-file-${item.id}`,
+        path: `scripts/${item.destination.path}`,
+        reason: 'scripts 경로를 만들지 않아 설치하지 않습니다.',
+      });
+      continue;
+    }
+    specs.push({
+      kind: 'file',
+      id: `preset-file-${item.id}`,
+      path: `${scripts}/${item.destination.path}`,
+      content: file(item.source).text,
+    });
+  }
+
+  const unsupported = new Set(
+    preset.unsupported.filter((item) => item.kind === 'guidance').map((item) => item.id),
+  );
+  for (const item of preset.manifest.guidance) {
+    if (unsupported.has(item.id)) continue;
+    const agent = item.agent as AgentId;
+    if (!choice.agents.includes(agent)) continue;
+    const rendered = renderTemplate(file(item.source).text, selection);
+    if (!rendered.ok) {
+      errors.push(...rendered.errors.map((error) => `${file(item.source).path}: ${error}`));
+      continue;
+    }
+    specs.push({
+      kind: 'managed-block',
+      id: `preset-guidance-${item.id}`,
+      path: AGENTS[agent].guidanceFile,
+      syntax: 'markdown',
+      blockId: `preset-${item.id}`,
+      content: rendered.text,
+    });
+  }
+
+  if (errors.length > 0) throw new PresetPlanError(errors);
+  return specs;
+}
+
+/** How the source is recorded in shared files: no absolute paths, no credentials. */
+export type RecordedSource =
+  | { readonly type: 'builtin' }
+  | { readonly type: 'local' }
+  | { readonly type: 'git'; readonly url: string; readonly ref?: string; readonly commit: string };
+
+export const HARNESS_CONFIG_FILE = 'harness.json';
+export const HARNESS_LOCK_FILE = 'harness.lock.json';
+export const SETTINGS_SCHEMA_VERSION = 1;
+
+/** `harness.json`: the selections only (SPEC §5, BUNDLE_SPEC §7). */
+export function harnessConfig(choice: PresetChoice, source: RecordedSource): string {
+  const { selection } = choice;
+  const config = {
+    schemaVersion: SETTINGS_SCHEMA_VERSION,
+    source:
+      source.type === 'git'
+        ? { type: 'git', url: source.url, ...(source.ref === undefined ? {} : { ref: source.ref }) }
+        : { type: source.type },
+    preset: choice.preset.manifest.id,
+    paths: {
+      instructions: selection.instructions,
+      ...(selection.references === undefined ? {} : { references: selection.references }),
+      ...(selection.output === undefined ? {} : { output: selection.output }),
+      ...(selection.scripts === undefined ? {} : { scripts: selection.scripts }),
+    },
+    database: choice.database,
+    agents: choice.agents,
+    skills: choice.skills,
+    hooks: choice.hooks,
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+/**
+ * `harness.lock.json`: source revision, preset version and hashes of the
+ * manifest and selected files. Never install results.
+ */
+export function harnessLock(choice: PresetChoice, source: RecordedSource): string {
+  const { preset } = choice;
+  const hashed = (id: string, source: string) => {
+    const found = preset.files.get(source);
+    return { id, source: found?.path ?? source, sha256: found?.sha256 ?? null };
+  };
+  const filesInstalled = choice.selection.scripts !== undefined;
+  const lock = {
+    schemaVersion: SETTINGS_SCHEMA_VERSION,
+    source:
+      source.type === 'git'
+        ? { type: 'git', url: source.url, commit: source.commit }
+        : { type: source.type },
+    preset: {
+      id: preset.manifest.id,
+      version: preset.manifest.version,
+      manifest: preset.manifestPath,
+      manifestSha256: preset.manifestSha256,
+    },
+    files: filesInstalled
+      ? preset.manifest.files.map((item) => ({
+          ...hashed(item.id, item.source),
+          destination: `${choice.selection.scripts ?? ''}/${item.destination.path}`,
+        }))
+      : [],
+    guidance: preset.manifest.guidance
+      .filter((item) => choice.agents.includes(item.agent as AgentId))
+      .map((item) => hashed(item.id, item.source)),
+    hooks: preset.manifest.hooks
+      .filter((item) => choice.hooks.includes(item.id))
+      .map((item) => hashed(item.id, item.source)),
+    // The skills CLI does not report resolved versions yet, so revisions are unknown.
+    skills: preset.manifest.skills
+      .filter((item) => choice.skills.includes(item.id))
+      .map((item) => ({ id: item.id, source: item.source, revision: null })),
+  };
+  return `${JSON.stringify(lock, null, 2)}\n`;
+}
+
+/** Shared settings files. Not written without agents (SPEC §5). */
+export function settingsSpecs(choice: PresetChoice, source: RecordedSource): ChangeSpec[] {
+  if (choice.agents.length === 0) return [];
+  return [
+    {
+      kind: 'file',
+      id: 'harness-config',
+      path: HARNESS_CONFIG_FILE,
+      content: harnessConfig(choice, source),
+    },
+    {
+      kind: 'file',
+      id: 'harness-lock',
+      path: HARNESS_LOCK_FILE,
+      content: harnessLock(choice, source),
+    },
+  ];
+}
