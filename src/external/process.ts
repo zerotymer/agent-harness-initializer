@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { access, constants, stat } from 'node:fs/promises';
 import { delimiter, extname, isAbsolute, join } from 'node:path';
 
@@ -52,6 +52,39 @@ export const runProcess: Runner = (file, args, options = {}) =>
         }
       },
     );
+  });
+
+export interface InteractiveResult {
+  readonly code: number | null;
+  readonly signal: NodeJS.Signals | null;
+  /** Set when the process could not be started. */
+  readonly error?: string;
+}
+
+/**
+ * Runs a program attached to this terminal (stdin, stdout and stderr
+ * inherited) for CLIs that ask questions. The caller must release the
+ * terminal first so a nested TUI does not steal input. Injected in tests.
+ */
+export type InteractiveRunner = (
+  file: string,
+  args: readonly string[],
+  options?: { readonly cwd?: string },
+) => Promise<InteractiveResult>;
+
+export const runInteractive: InteractiveRunner = (file, args, options = {}) =>
+  new Promise((resolve) => {
+    const child = spawn(file, args, {
+      stdio: 'inherit',
+      windowsHide: false,
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    });
+    child.once('error', (error) => {
+      resolve({ code: null, signal: null, error: error.message });
+    });
+    child.once('exit', (code, signal) => {
+      resolve({ code, signal });
+    });
   });
 
 export interface Platform {
