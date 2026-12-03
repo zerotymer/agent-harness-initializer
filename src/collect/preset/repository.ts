@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { AGENT_IDS, type AgentId } from '../../external/agents.js';
 import { hookSupport } from '../../external/hooks.js';
+import { checkRule, findBundle } from '../../external/permissions.js';
 import { checkNoSymlinks, isNotFound, normalizeRelativePath } from '../../plan/paths.js';
 import { validateSelection } from '../../plan/structure.js';
 import { templateVariables } from '../../plan/template.js';
@@ -141,9 +142,24 @@ export async function loadPreset(root: string, entry: RegistryEntry): Promise<Lo
     ['hooks', manifest.hooks],
     ['files', manifest.files],
     ['guidance', manifest.guidance],
+    ['permissions', manifest.permissions ?? []],
   ] as const) {
     for (const id of duplicates(list.map((item) => item.id))) {
       errors.push(`${where}: ${name}의 ID가 중복되었습니다: ${id}`);
+    }
+  }
+  for (const set of manifest.permissions ?? []) {
+    if (set.bundle !== undefined && findBundle(set.bundle) === undefined) {
+      errors.push(`${where}: ${set.id}의 bundle을 찾을 수 없습니다: ${set.bundle}`);
+    }
+    for (const rule of set.rules ?? []) {
+      const problem = checkRule(rule);
+      if (problem !== undefined) errors.push(`${where}: ${set.id}: ${problem}`);
+      const path = 'read' in rule ? rule.read : 'edit' in rule ? rule.edit : undefined;
+      const variables = path === undefined ? undefined : templateVariables(path);
+      if (variables !== undefined && !variables.ok) {
+        errors.push(...variables.errors.map((error) => `${where}: ${set.id}: ${error}`));
+      }
     }
   }
   for (const id of duplicates(manifest.agents)) {

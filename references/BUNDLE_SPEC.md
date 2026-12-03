@@ -99,6 +99,7 @@ harness-presets/
 | `hooks` | 필수 배열. 각 항목은 `id`, `agent`, `event`, `source`, `selected`를 가짐. source는 manifest 폴더 기준 hook 스크립트 상대 경로 |
 | `files` | 필수 배열. 항목별 `id`, `source`, `destination` 필수. source는 manifest 폴더 기준 상대 경로 |
 | `guidance` | 필수 배열. 항목별 `id`, `agent`, `source` 필수. 어댑터가 정한 안내 파일의 관리 블록에 추가 템플릿 삽입. 기본 안내·README 생성은 이 배열이 비어도 필수 |
+| `permissions` | **선택** 배열(v1에서 추가, 없으면 권한 설정 없음). 항목별 `id`, `selected` 필수, `description` 선택. 내장 묶음 ID `bundle` 또는 공통 규칙 배열 `rules` 중 하나만 가짐. 규칙은 `decision`(`allow`·`ask`·`deny`)과 `command`(명령 앞부분 토큰 배열)·`read`·`edit`(프로젝트 상대 glob, `{{paths.*}}` 사용 가능) 중 하나 |
 | `referenceLinks` | 필수 배열. 항목별 `title`, `url` 필수. 사용자에게 보여주는 HTTPS 안내 링크이며 자동 다운로드하지 않음 |
 
 추가 필드와 오타는 검증 오류로 처리한다. ID는 각 배열 내에서 고유하며 files·guidance의 대상 관리 블록 및 파일도 서로 충돌할 수 없다. `selected`는 boolean이다. hooks·guidance에 사용한 agent는 `agents`에 선언되어야 한다. 모르는 어댑터 또는 이벤트가 있으면 선택 불가 사유를 표시하고 해당 기능을 적용하지 않는다. 사용자가 선택한 미지원 기능은 적용 단계로 넘어가기 전에 해제해야 한다.
@@ -150,7 +151,8 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - 모든 hook은 `node run.mjs <id>`로 실행된다. `run.mjs`는 자기 위치에서 프로젝트 루트를 구하고 `HARNESS_PROJECT_ROOT`와 생성한 경로의 `HARNESS_*_DIR`만 설정한 뒤(물려받은 다른 `HARNESS_*_DIR`는 제거) `<id>.mjs`를 실행하며 stdin·stdout·stderr·종료 코드를 그대로 전달한다. 파일에는 상대 경로만 들어 있다.
 - 등록은 안정적인 식별(Claude: runner 인자와 id, Codex: 명령 문자열, Antigravity: hook 이름)로 중복을 막고 기존 항목을 보존한다. JSON이 아니거나 같은 이름이 다른 내용이면 충돌로 표시하고 수정하지 않는다. 설정은 임시 파일에서 JSON을 검증한 뒤 교체하고 원본은 `.harness/backups/`에 남긴다.
 - Codex는 프로젝트를 신뢰하고 각 hook을 `/hooks`에서 검토·신뢰해야 실행한다. 미리보기에서 이를 안내한다.
-- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 선택한 `skills`(`revision`은 `null`. lock은 설치 전에 만들어지며, 해석된 commit은 skills CLI의 `skills-lock.json`과 `.harness/history.jsonl`에 남는다).
+- 권한 규칙(지시서 0013, [SPEC.md](SPEC.md) §13): 내장 묶음, preset의 `permissions`, 사용자가 TUI에서 추가한 공통 규칙을 합쳐 중복을 제거한다. Claude는 `.claude/settings.json`의 `permissions.allow`·`ask`·`deny`에 `Bash(<토큰> *)`·`Read(./<glob>)`·`Edit(./<glob>)`로 병합하고, Codex는 도구 전용 `.codex/rules/agent-harness-initializer.rules`에 `prefix_rule`(allow·prompt·forbidden)로 쓴다. Codex는 파일 규칙이 없어 `read`·`edit`는 적용하지 않고 미리보기에 표시한다. Antigravity·Pi는 지원하지 않는다. 허용 규칙은 두 토큰 이상이어야 하고 셸 문법·`*`·프로젝트 밖 경로는 거부한다. 내장 묶음(`git-read`·`git-write-ask`·`npm-scripts`·`protect-secrets`·`no-destructive`)과 기본 선택(`protect-secrets`)은 임시값이며 이후 갱신한다. 전역 동작 설정(`defaultMode`·`approval_policy`·`sandbox_mode`)은 바꾸지 않는다.
+- `harness.lock.json`: `source`(git이면 `url`·`commit`), `preset`(`id`·`version`·`manifest` 경로·`manifestSha256`), 설치한 `files`(`id`·`source`·`sha256`·`destination`), 적용한 `guidance`, 선택한 `hooks`, 권한을 고른 경우 `permissions.sha256`(해석된 규칙의 해시), 선택한 `skills`(`revision`은 `null`. lock은 설치 전에 만들어지며, 해석된 commit은 skills CLI의 `skills-lock.json`과 `.harness/history.jsonl`에 남는다).
 
 ## 7. 프로젝트 설정과 설치 이력
 
@@ -158,9 +160,9 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 
 | 파일 | 내용 | Git |
 |---|---|---|
-| `harness.json` | schemaVersion, 선택한 소스·preset ID, 최종 경로·DB·agent·skills·hooks 선택 | 포함 |
+| `harness.json` | schemaVersion, 선택한 소스·preset ID, 최종 경로·DB·agent·skills·hooks·permissions(`bundles`·`sets`·`custom`) 선택 | 포함 |
 | `harness.lock.json` | schemaVersion, 해석된 commit, preset 버전, manifest·설치 파일 SHA-256 | 포함 |
-| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나. skill: `time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`. hook: `time`·`kind`·`id`·`agent`·`event`·`config`·`script`·`sha256`. 이번 적용에서 설치·등록한 것만 | 제외 |
+| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나. skill: `time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`. hook: `time`·`kind`·`id`·`agent`·`event`·`config`·`script`·`sha256`. permission: `time`·`kind`·`agent`·`config`·`rules`. 이번 적용에서 설치·등록한 것만 | 제외 |
 | `.harness/plan.json` | 중단·부분 실패 시 재시도할 적용 계획 | 제외 |
 | `.harness/backups/` | 도구가 수정한 기존 파일의 복구 사본 | 제외 |
 

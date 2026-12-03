@@ -362,3 +362,10 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 - Codex([hooks](https://developers.openai.com/codex/hooks)): `.codex/hooks.json`, 명령 문자열은 세션 cwd에서 실행되며 문서 권장대로 git 루트 기준 경로를 쓴다. 신뢰한 프로젝트에서만 읽고 hook별 `/hooks` 검토가 필요하다.
 - Antigravity([hooks](https://antigravity.google/docs/hooks)): `.agents/hooks.json`, hook 이름이 최상위 키. 이벤트 `SessionStart`·`PreToolUse`·`PostToolUse`·`PreInvocation`·`PostInvocation`·`Stop`. 명령의 작업 디렉터리는 문서 예시(상대 경로)에 따라 작업 공간 루트로 가정했다.
 - Pi: 선언형 hook 없이 TypeScript 확장(`.pi/extensions/`)만 제공해 미지원.
+
+2026-12-03 지시서 0013에서 사용자 결정과 공식 문서로 정한 권한 규칙 계약:
+
+- 사용자 결정: preset `permissions`는 v1 선택 필드. 공통 규칙 모델에 사용자가 규칙을 추가할 수 있다. 프로젝트 기반이므로 공유 설정 파일에 넣는다. 대상은 Claude·Codex로 제한한다. 내장 목록과 기본 선택은 이후 갱신한다.
+- Claude Code([permissions](https://code.claude.com/docs/en/permissions)): `.claude/settings.json`의 `permissions.allow`·`ask`·`deny`, deny → ask → allow 순 평가. 프로젝트 `allow`는 작업 공간 신뢰 후에만 적용된다. 실제 세션에서 `Read(./.env)` 거부 적용과 미신뢰 작업 공간의 allow 무시를 확인했다.
+- Codex([rules](https://developers.openai.com/codex/rules)): `.codex/rules/*.rules`의 `prefix_rule(pattern, decision, justification)`, decision `allow`·`prompt`·`forbidden`, 가장 엄격한 결정 적용. codex-cli 0.171.0의 `codex execpolicy check`로 생성 파일의 판정을 확인했다.
+- Antigravity의 권한 목록은 사용자 전역 설정에만 있고, Pi는 확장으로만 차단할 수 있어 지원하지 않는다.

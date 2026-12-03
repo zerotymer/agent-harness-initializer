@@ -25,6 +25,8 @@ skills는 `external/skills.ts`가 `npx skills`로 설치하며, 계약을 확인
 
 hook 어댑터(Claude·Codex·Antigravity, Pi는 없음)는 `external/hooks.ts`에 있고, `plan/hooks.ts`가 선택한 hook을 runner·스크립트·`json-merge` 등록으로 바꾸며, 등록한 hook도 같은 이력에 추가한다.
 
+권한 규칙(지시서 0013)은 공통 모델 하나를 쓴다(`external/permissions.ts`: 규칙, 임시 내장 묶음, Claude·Codex 어댑터). `plan/permissions.ts`가 묶음·preset 설정·사용자 규칙을 Claude `json-merge`와 Codex 규칙 파일로 바꾼다.
+
 
 - 이 작업 흐름은 agent-harness-tui로 한 번 초기 설정했으며, 그 도구는 이후 제거되었다. 이제 이 파일들을 다시 생성하거나 검사하는 도구는 없다. 이 문서, `CLAUDE.md`, `.gitignore`, `instructions/agent-db.*` 스크립트는 모두 직접 편집한다.
 - `CLAUDE.md`와 `CLAUDE_ko.md`는 영어·한국어 쌍이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.

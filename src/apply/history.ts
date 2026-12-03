@@ -4,6 +4,7 @@ import type { SkillInstallResult } from '../external/skills.js';
 import { SKILLS_CLI } from '../external/skills.js';
 import { type HookPreview, hookRegistrationId } from '../plan/hooks.js';
 import { checkNoSymlinks } from '../plan/paths.js';
+import { type PermissionPreview, permissionSpecId } from '../plan/permissions.js';
 import { sha256 } from '../plan/plan.js';
 import { HARNESS_DIR } from '../plan/structure.js';
 import type { ApplyResult } from './apply.js';
@@ -38,7 +39,36 @@ export interface HookHistoryEntry {
   readonly sha256: string;
 }
 
-export type HistoryEntry = SkillHistoryEntry | HookHistoryEntry;
+export interface PermissionHistoryEntry {
+  readonly time: string;
+  readonly kind: 'permission';
+  readonly agent: string;
+  readonly config: string;
+  /** Rules in the agent's own form, as registered. */
+  readonly rules: readonly string[];
+}
+
+export type HistoryEntry = SkillHistoryEntry | HookHistoryEntry | PermissionHistoryEntry;
+
+/** History lines for agents whose permission rules this apply wrote. */
+export function permissionHistory(
+  previews: readonly PermissionPreview[],
+  result: ApplyResult,
+  now = new Date(),
+): PermissionHistoryEntry[] {
+  const done = new Set(
+    result.items.filter((item) => item.outcome === 'done').map((item) => item.id),
+  );
+  return previews
+    .filter((preview) => done.has(permissionSpecId(preview.agent)))
+    .map((preview) => ({
+      time: now.toISOString(),
+      kind: 'permission' as const,
+      agent: preview.agent,
+      config: preview.configFile,
+      rules: preview.entries.map((entry) => entry.text),
+    }));
+}
 
 /**
  * History lines for hooks whose registration this apply wrote. Hooks that
