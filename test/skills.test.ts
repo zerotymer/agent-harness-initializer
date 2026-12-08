@@ -10,6 +10,7 @@ import {
   displayCommand,
   installSkill,
   installSkills,
+  npxEnvironment,
   skillCommand,
   skillTargets,
 } from '../src/external/skills.js';
@@ -282,5 +283,30 @@ describe('install history', () => {
     await symlink(join(dir, 'elsewhere'), join(root, '.harness'));
     const entries = skillHistory(await installSkills([request()], { root, platform }), new Map());
     await expect(appendHistory(root, entries)).rejects.toThrow(/심볼릭 링크/);
+  });
+});
+
+describe('environment for npx', () => {
+  it('drops the exec settings an outer npx leaves behind', () => {
+    const env = npxEnvironment({
+      PATH: '/bin',
+      npm_config_package: '/tmp/tool.tgz',
+      NPM_CONFIG_CALL: 'x',
+      npm_config_cache: '/cache',
+    });
+    expect(env).toEqual({ PATH: '/bin', npm_config_cache: '/cache' });
+  });
+
+  it('runs the inner npx without them', async () => {
+    vi.stubEnv('npm_config_package', '/tmp/outer.tgz');
+    let seen: NodeJS.ProcessEnv | undefined;
+    const runner: Runner = (_file, _args, options) => {
+      seen = options?.env;
+      return Promise.resolve({ code: 1, stdout: '', stderr: 'boom', timedOut: false });
+    };
+    await installSkill(request(), { root, runner, platform });
+    expect(seen).toBeDefined();
+    expect(seen?.npm_config_package).toBeUndefined();
+    expect(seen?.PATH).toBe(process.env.PATH);
   });
 });

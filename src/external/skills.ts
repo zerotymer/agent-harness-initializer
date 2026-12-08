@@ -115,6 +115,20 @@ export function displayCommand(args: readonly string[]): string {
   return ['npx', ...args].map(quote).join(' ');
 }
 
+/**
+ * npm exec settings an outer `npx` leaves in the environment. Started with
+ * `npx --package <x> agent-harness-initializer`, `npm_config_package` would
+ * make the inner `npx skills@…` look for a binary named after the package.
+ */
+const OUTER_NPX_SETTINGS = new Set(['npm_config_package', 'npm_config_call']);
+
+/** The environment for `npx skills`, without the outer npx's exec settings. */
+export function npxEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([key]) => !OUTER_NPX_SETTINGS.has(key.toLowerCase())),
+  );
+}
+
 export interface InstalledSkill {
   readonly name: string;
   readonly source?: string;
@@ -278,6 +292,7 @@ export async function installSkill(
   const runner = options.runner ?? runProcess;
   const result = await runner(invocation.file, invocation.args, {
     cwd: options.root,
+    env: npxEnvironment(),
     timeoutMs: options.timeoutMs ?? 10 * 60_000,
   });
   const entries = parseJsonOutput(result.stdout);
@@ -341,7 +356,10 @@ async function runInteractiveInstall(
   await options.beforeInteractive?.();
   let result;
   try {
-    result = await run(invocation.file, invocation.args, { cwd: options.root });
+    result = await run(invocation.file, invocation.args, {
+      cwd: options.root,
+      env: npxEnvironment(),
+    });
   } finally {
     await options.afterInteractive?.();
   }

@@ -29,6 +29,8 @@ hook 어댑터(Claude·Codex·Antigravity, Pi는 없음)는 `external/hooks.ts`�
 
 재실행(지시서 0011)은 매번 상태를 읽는다. `collect/project-state.ts`가 미초기화, 중단(미완료 `.harness/plan.json`), 초기화 완료(lock의 `files`·`generated`·`blocks`와 비교하는 읽기 전용 검증), 손상을 구분한다. `plan/stored-plan.ts`는 저장된 계획이고 `apply/session.ts`가 이를 적용하며 항목별 결과를 기록하고 미완료 항목만 재시도한다.
 
+TUI 흐름(지시서 0012)은 `app/`에 있다. `App.tsx`가 단계 상태 기계이며, 다루는 단계는 상태 화면, agent 선택·설치, 출처·preset, 경로·DB, skills, hooks, 권한, 검토, 적용, 결과다. 각 화면은 `app/screens/`에 있다. `app/initialize.ts`는 선택 결과를 React 없이 spec·미리보기·skill 요청·이력 줄로 바꾼다. 부수 효과는 `app/services.ts`를 거치므로 `test/app.test.tsx`는 가짜 agent 확인과 가짜 `npx`로 전체 흐름을 ink-testing-library에서 실행한다. Ctrl+C는 앱이 처리하며(`exitOnCtrlC: false`), 적용 전에는 취소하고 적용 중에는 다음 항목 전에 멈춘다. 수동 설치 명령처럼 앱이 종료 값으로 넘긴 문자열은 TUI가 사라진 뒤 출력한다.
+
 
 - 이 작업 흐름은 agent-harness-tui로 한 번 초기 설정했으며, 그 도구는 이후 제거되었다. 이제 이 파일들을 다시 생성하거나 검사하는 도구는 없다. 이 문서, `CLAUDE.md`, `.gitignore`, `instructions/agent-db.*` 스크립트는 모두 직접 편집한다.
 - `CLAUDE.md`와 `CLAUDE_ko.md`는 영어·한국어 쌍이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.

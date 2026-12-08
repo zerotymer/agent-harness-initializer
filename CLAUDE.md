@@ -33,6 +33,8 @@ Permission rules (instruction 0013) use one common model (`external/permissions.
 
 Reruns (instruction 0011) read the state every time: `collect/project-state.ts` tells fresh, interrupted (unfinished `.harness/plan.json`), initialized (read-only verification against the lock's `files`, `generated` and `blocks`) and broken apart. `plan/stored-plan.ts` is the saved plan; `apply/session.ts` applies it, records each outcome and retries only unfinished items.
 
+The TUI flow (instruction 0012) lives in `app/`. `App.tsx` is the step machine (state screens, agents and install, source and preset, paths and DB, skills, hooks, permissions, review, apply, result), and each screen is in `app/screens/`. `app/initialize.ts` turns the choices into specs, previews, skill requests and history lines without React. Side effects go through `app/services.ts`, so `test/app.test.tsx` drives the whole flow with ink-testing-library using fake agent detection and a fake `npx`. Ctrl+C is handled by the app (`exitOnCtrlC: false`): before applying it cancels, and while applying it stops before the next item. A string the app exits with, such as the manual install command, is printed after the TUI is gone.
+
 
 - The workflow was scaffolded once by agent-harness-tui, which has since been removed. Nothing regenerates or checks these files any more: this document, `CLAUDE_ko.md`, `.gitignore` and the `instructions/agent-db.*` scripts are all edited by hand.
 - `CLAUDE.md` and `CLAUDE_ko.md` are an English/Korean pair: when you change one, make the same change in the other.

@@ -6,6 +6,8 @@ export interface RunOptions {
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly cwd?: string;
+  /** Replaces the environment; defaults to this process's. */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 export interface RunResult {
@@ -38,6 +40,7 @@ export const runProcess: Runner = (file, args, options = {}) =>
         windowsHide: true,
         ...(options.signal === undefined ? {} : { signal: options.signal }),
         ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+        ...(options.env === undefined ? {} : { env: options.env }),
       },
       (error, stdout, stderr) => {
         if (error === null) {
@@ -69,7 +72,7 @@ export interface InteractiveResult {
 export type InteractiveRunner = (
   file: string,
   args: readonly string[],
-  options?: { readonly cwd?: string },
+  options?: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv },
 ) => Promise<InteractiveResult>;
 
 export const runInteractive: InteractiveRunner = (file, args, options = {}) =>
@@ -78,6 +81,7 @@ export const runInteractive: InteractiveRunner = (file, args, options = {}) =>
       stdio: 'inherit',
       windowsHide: false,
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      ...(options.env === undefined ? {} : { env: options.env }),
     });
     child.once('error', (error) => {
       resolve({ code: null, signal: null, error: error.message });

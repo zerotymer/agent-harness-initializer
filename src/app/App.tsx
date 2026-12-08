@@ -1,24 +1,787 @@
-import { Box, Text, useApp, useInput } from 'ink';
+import { Box, Text, useApp, useInput, useStdout } from 'ink';
+import { isAbsolute, resolve } from 'node:path';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { newApplyId } from '../apply/apply.js';
+import { resolveExternal } from '../apply/session.js';
+import { evaluateSelection } from '../collect/agent-selection.js';
+import type { GitReport } from '../collect/git.js';
+import { BUILTIN_PRESET, type LoadedPreset, PresetError } from '../collect/preset/repository.js';
+import type { RegistryEntry } from '../collect/preset/schema.js';
+import type { FetchedRepository } from '../collect/preset/source.js';
+import type { ProjectState } from '../collect/project-state.js';
+import {
+  AGENTS,
+  AGENT_IDS,
+  type AgentId,
+  type Detection,
+  manualInstall,
+  manualInstallGuide,
+} from '../external/agents.js';
+import type { SkillInstallOptions } from '../external/skills.js';
+import { type PermissionChoice, defaultPermissions } from '../plan/permissions.js';
+import { type ConflictResolution, type Plan, resolveConflict } from '../plan/plan.js';
+import { type RecordedSource, presetDefaults } from '../plan/preset.js';
+import type { StoredPlan } from '../plan/stored-plan.js';
+import type { PathSelection } from '../plan/structure.js';
+import { type InitBuild, buildInitialization } from './initialize.js';
+import { type AgentInstallRecord, AgentInstallScreen, AgentsScreen } from './screens/agents.js';
+import {
+  HooksScreen,
+  PERMISSION_AGENTS,
+  PermissionsScreen,
+  SkillsScreen,
+} from './screens/extras.js';
+import { PathsScreen } from './screens/paths.js';
+import { ApplyingScreen, ResultScreen } from './screens/result.js';
+import { ReviewScreen } from './screens/review.js';
+import { PresetListScreen, SourceScreen } from './screens/source.js';
+import { BrokenScreen, InitializedScreen, InterruptedScreen } from './screens/state.js';
+import { type Services, defaultServices } from './services.js';
+import { EditingContext, ErrorLines, Header, Help } from './ui.js';
 
 export interface AppProps {
   readonly cwd: string;
+  readonly services?: Partial<Services>;
+  /** Runner and platform for `npx skills` (tests use a fake). */
+  readonly skillOptions?: Omit<
+    SkillInstallOptions,
+    'root' | 'beforeInteractive' | 'afterInteractive'
+  >;
 }
 
-export function App({ cwd }: AppProps) {
-  const { exit } = useApp();
+type Step =
+  | { readonly name: 'loading' }
+  | { readonly name: 'broken'; readonly file: string; readonly reason: string }
+  | { readonly name: 'initialized'; readonly state: Extract<ProjectState, { kind: 'initialized' }> }
+  | { readonly name: 'interrupted'; readonly state: Extract<ProjectState, { kind: 'interrupted' }> }
+  | { readonly name: 'agents' }
+  | { readonly name: 'agent-install' }
+  | { readonly name: 'source' }
+  | {
+      readonly name: 'preset-list';
+      readonly entries: readonly RegistryEntry[];
+      readonly dir: string;
+    }
+  | { readonly name: 'paths' }
+  | { readonly name: 'skills' }
+  | { readonly name: 'hooks' }
+  | { readonly name: 'permissions' }
+  | { readonly name: 'planning' }
+  | { readonly name: 'plan-error'; readonly errors: readonly string[] }
+  | { readonly name: 'review'; readonly build: InitBuild; readonly plan: Plan }
+  | { readonly name: 'applying' }
+  | {
+      readonly name: 'result';
+      readonly stored: StoredPlan | undefined;
+      readonly error?: string;
+      readonly git: GitReport | undefined;
+      readonly references?: string | undefined;
+    };
+
+/** The user's choices so far. */
+interface Choices {
+  readonly preset: LoadedPreset;
+  readonly source: RecordedSource;
+  readonly sourceLabel: string;
+  readonly selection: PathSelection;
+  readonly database: boolean;
+  readonly skills: readonly string[];
+  readonly hooks: readonly string[];
+  readonly permissions: PermissionChoice | undefined;
+}
+
+const BUILTIN_CHOICES: Choices = {
+  preset: BUILTIN_PRESET,
+  source: { type: 'builtin' },
+  sourceLabel: '내장 기본값',
+  ...presetDefaults(BUILTIN_PRESET),
+  permissions: undefined,
+};
+
+const STEP_TITLES: Partial<Record<Step['name'], string>> = {
+  agents: '1 agent 선택',
+  'agent-install': '2 agent 설치 확인',
+  source: '3 설정 출처',
+  'preset-list': '3 preset 선택',
+  paths: '4 경로·DB',
+  skills: '5 skills',
+  hooks: '6 hooks',
+  permissions: '7 권한',
+  review: '8 변경 검토',
+  applying: '9 적용',
+  result: '결과',
+  initialized: '상태 확인',
+  interrupted: '재시도',
+};
+
+const errorText = (error: unknown) =>
+  error instanceof PresetError
+    ? error.errors
+    : [error instanceof Error ? error.message : String(error)];
+
+const usesPermissions = (agents: readonly AgentId[]) =>
+  agents.some((agent) => PERMISSION_AGENTS.includes(agent));
+
+/**
+ * The whole flow of SPEC §3: agents, install check, source and preset,
+ * paths and DB, skills, hooks and permissions, review, apply and result.
+ * A rerun shows the state screens instead (SPEC §5). Nothing is written
+ * before the user confirms the review.
+ */
+export function App({ cwd, services: overrides, skillOptions }: AppProps) {
+  const services: Services = useMemo(() => ({ ...defaultServices, ...overrides }), [overrides]);
+  const { exit, suspendTerminal } = useApp();
+  const { stdout } = useStdout();
+  const [step, setStep] = useState<Step>({ name: 'loading' });
+  const [detections, setDetections] = useState<ReadonlyMap<AgentId, Detection>>(new Map());
+  const [selected, setSelected] = useState<readonly AgentId[]>([]);
+  const [installs, setInstalls] = useState<readonly AgentInstallRecord[]>([]);
+  const [agents, setAgents] = useState<readonly AgentId[]>([]);
+  const [lockedReason, setLockedReason] = useState<string | undefined>();
+  const [choices, setChoices] = useState<Choices>(BUILTIN_CHOICES);
+  const [notice, setNotice] = useState<string | undefined>();
+  /** Set while retrying a stored plan: the header names it instead of the choices. */
+  const [savedPlan, setSavedPlan] = useState<string | undefined>();
+  const [progress, setProgress] = useState<readonly { text: string; color?: string }[]>([]);
+  const [stopping, setStopping] = useState(false);
+  const [editing, setEditing] = useState(0);
+  const abort = useRef<AbortController | undefined>(undefined);
+  const repository = useRef<FetchedRepository | undefined>(undefined);
+
+  const cleanupRepository = useCallback(async () => {
+    const repo = repository.current;
+    repository.current = undefined;
+    await repo?.cleanup();
+  }, []);
+
+  const detect = useCallback(
+    (ids: readonly AgentId[], executablePath?: string) => {
+      setDetections((current) => {
+        const next = new Map(current);
+        for (const id of ids) next.set(id, { id, status: 'checking' });
+        return next;
+      });
+      for (const id of ids) {
+        void services
+          .detectAgent(id, executablePath === undefined ? {} : { executablePath })
+          .catch((error: unknown): Detection => ({
+            id,
+            status: 'check-failed',
+            reason: errorText(error).join(' '),
+          }))
+          .then((detection) => {
+            setDetections((current) => new Map(current).set(id, detection));
+          });
+      }
+    },
+    [services],
+  );
+
+  const showState = useCallback(
+    (next: Step) => {
+      setStep(next);
+      if (next.name === 'agents') detect(AGENT_IDS);
+      if (next.name === 'interrupted') setSavedPlan(`저장된 계획 (${next.state.plan.applyId})`);
+    },
+    [detect],
+  );
+
+  useEffect(() => {
+    let live = true;
+    void readStep(services, cwd).then((next) => {
+      if (live) showState(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [services, cwd, showState]);
+
+  useEffect(
+    () => () => {
+      void cleanupRepository();
+    },
+    [cleanupRepository],
+  );
+
+  const quit = useCallback(
+    (message?: string) => {
+      void cleanupRepository().finally(() => {
+        exit(message);
+      });
+    },
+    [cleanupRepository, exit],
+  );
+
+  const cancelMessage = () => {
+    const lines = ['취소했습니다. 프로젝트 파일은 변경하지 않았습니다.'];
+    for (const item of installs) {
+      lines.push(
+        `이 실행에서 한 agent 설치(시스템에 반영됨): ${AGENTS[item.id].label} — ${item.outcome === 'installed' ? '설치됨' : '실패'} (${item.detail})`,
+      );
+    }
+    return lines.join('\n');
+  };
 
   useInput((input, key) => {
-    if (key.escape || input === 'q') {
-      exit();
+    if (key.ctrl && input === 'c') {
+      if (step.name === 'applying') {
+        abort.current?.abort();
+        setStopping(true);
+      } else if (step.name === 'result' || step.name === 'initialized' || step.name === 'broken') {
+        quit();
+      } else {
+        quit(cancelMessage());
+      }
+      return;
+    }
+    if (input === 'q' && editing === 0) {
+      const preApply = [
+        'agents',
+        'agent-install',
+        'source',
+        'preset-list',
+        'paths',
+        'skills',
+        'hooks',
+        'permissions',
+        'plan-error',
+        'review',
+      ];
+      if (preApply.includes(step.name)) quit(cancelMessage());
     }
   });
 
+  // --- agents ---------------------------------------------------------------
+
+  const afterAgents = () => {
+    const gate = evaluateSelection(selected, detections);
+    if (gate.mode === 'blocked') {
+      if (gate.waiting.some((item) => item.reason.includes('확인하는 중'))) {
+        setNotice('설치 여부를 확인하는 중입니다. 잠시 후 다시 Enter를 누르세요.');
+        return;
+      }
+      setNotice(undefined);
+      setStep({ name: 'agent-install' });
+      return;
+    }
+    setNotice(undefined);
+    if (gate.mode === 'paths-only') {
+      setAgents([]);
+      setLockedReason(gate.reason);
+      setChoices(BUILTIN_CHOICES);
+      setStep({ name: 'paths' });
+      return;
+    }
+    setAgents(gate.agents);
+    setLockedReason(undefined);
+    setStep({ name: 'source' });
+  };
+
+  const install = async (id: AgentId) => {
+    const result = await services.installAgent(id).catch((error: unknown) => ({
+      outcome: 'failed' as const,
+      reason: errorText(error).join(' '),
+      output: '',
+    }));
+    if (result.outcome === 'manual') {
+      setNotice(result.reason);
+      return;
+    }
+    if (result.outcome === 'installed') {
+      setDetections((current) => new Map(current).set(id, result.detection));
+      setInstalls((list) => [
+        ...list,
+        {
+          id,
+          outcome: 'installed',
+          detail: result.detection.status === 'installed' ? result.detection.version : '',
+        },
+      ]);
+    } else {
+      const detection = 'detection' in result ? result.detection : undefined;
+      if (detection !== undefined) setDetections((current) => new Map(current).set(id, detection));
+      setInstalls((list) => [...list, { id, outcome: 'failed', detail: result.reason }]);
+    }
+  };
+
+  const manual = (id: AgentId) => {
+    const command = manualInstall(AGENTS[id]);
+    void services
+      .copyToClipboard(command.command, {
+        writeTerminal: (data) => {
+          stdout.write(data);
+        },
+      })
+      .catch(() => ({ status: 'failed' as const }))
+      .then((copied) => {
+        quit(manualInstallGuide(command, copied.status));
+      });
+  };
+
+  // --- source and preset ----------------------------------------------------
+
+  const choosePreset = (preset: LoadedPreset, source: RecordedSource, sourceLabel: string) => {
+    setChoices({
+      preset,
+      source,
+      sourceLabel,
+      ...presetDefaults(preset),
+      permissions: usesPermissions(agents) ? defaultPermissions(preset) : undefined,
+    });
+    setStep({ name: 'paths' });
+  };
+
+  const openRepository = async (dir: string): Promise<readonly string[] | undefined> => {
+    try {
+      const entries = await services.readRegistry(dir);
+      if (entries.length === 0) return ['저장소에 preset이 없습니다.'];
+      setStep({ name: 'preset-list', entries, dir });
+      return undefined;
+    } catch (error) {
+      return errorText(error);
+    }
+  };
+
+  const pendingSource = useRef<{ source: RecordedSource; label: string } | undefined>(undefined);
+
+  const pickPreset = async (dir: string, entry: RegistryEntry) => {
+    try {
+      const preset = await services.loadPreset(dir, entry);
+      const pending = pendingSource.current ?? { source: { type: 'local' as const }, label: dir };
+      await cleanupRepository();
+      choosePreset(
+        preset,
+        pending.source,
+        `${pending.label} · ${preset.manifest.name} ${preset.manifest.version}`,
+      );
+      return undefined;
+    } catch (error) {
+      return errorText(error);
+    }
+  };
+
+  // --- review and apply -----------------------------------------------------
+
+  const openReview = async (next: Choices) => {
+    setStep({ name: 'planning' });
+    try {
+      const build = await buildInitialization(cwd, {
+        ...next,
+        agents,
+        ...(next.permissions === undefined ? {} : { permissions: next.permissions }),
+      });
+      const plan = await services.planChanges(cwd, build.specs);
+      setStep({ name: 'review', build, plan });
+    } catch (error) {
+      setStep({ name: 'plan-error', errors: errorText(error) });
+    }
+  };
+
+  const suspension = useRef<{ resume: () => Promise<void> } | undefined>(undefined);
+  const sessionOptions = (signal: AbortSignal) => ({
+    signal,
+    now: services.now,
+    onItem: (item: { path: string; outcome: string; error?: string }) => {
+      const label =
+        { done: '완료', skipped: '건너뜀', failed: '실패', pending: '미완료' }[item.outcome] ??
+        item.outcome;
+      setProgress((lines) => [
+        ...lines,
+        {
+          text: `[${label}] ${item.path}${item.error === undefined ? '' : ` — ${item.error}`}`,
+          ...(item.outcome === 'failed'
+            ? { color: 'red' }
+            : item.outcome === 'done'
+              ? { color: 'green' }
+              : {}),
+        },
+      ]);
+    },
+    onExternal: (item: { id: string; status: string; message?: string }) => {
+      setProgress((lines) => [
+        ...lines,
+        {
+          text: `[skill ${item.status}] ${item.id}${item.message === undefined ? '' : ` — ${item.message}`}`,
+        },
+      ]);
+    },
+    skills: {
+      ...skillOptions,
+      beforeInteractive: async () => {
+        suspension.current = await suspendTerminal();
+      },
+      afterInteractive: async () => {
+        const held = suspension.current;
+        suspension.current = undefined;
+        await held?.resume();
+      },
+    },
+  });
+  const newSignal = () => {
+    const controller = new AbortController();
+    abort.current = controller;
+    setStopping(false);
+    return controller.signal;
+  };
+
+  const apply = async (build: InitBuild, plan: Plan) => {
+    setStep({ name: 'applying' });
+    setProgress([]);
+    let stored: StoredPlan | undefined;
+    try {
+      stored = await services.startSession(plan, {
+        applyId: newApplyId(services.now()),
+        now: services.now(),
+        history: build.history,
+        skills: build.skillRequests,
+      });
+      const result = await services.runSession(cwd, stored, sessionOptions(newSignal()));
+      const git = await services
+        .inspectGit(cwd, choices.selection)
+        .catch((error: unknown): GitReport => ({
+          status: 'unavailable',
+          reason: errorText(error).join(' '),
+        }));
+      setStep({
+        name: 'result',
+        stored: result.stored,
+        git,
+        references: choices.selection.references,
+      });
+    } catch (error) {
+      setStep({ name: 'result', stored, error: errorText(error).join(' '), git: undefined });
+    }
+  };
+
+  const retry = async (plan: StoredPlan) => {
+    setStep({ name: 'applying' });
+    setProgress([]);
+    try {
+      const result = await services.runSession(cwd, plan, sessionOptions(newSignal()));
+      setStep({ name: 'result', stored: result.stored, git: undefined });
+    } catch (error) {
+      setStep({ name: 'result', stored: plan, error: errorText(error).join(' '), git: undefined });
+    }
+  };
+
+  // --- rendering ------------------------------------------------------------
+
+  const sourceLabel =
+    step.name === 'initialized'
+      ? recordedLabel(step.state.config.source)
+      : savedPlan !== undefined
+        ? savedPlan
+        : step.name === 'agents' ||
+            step.name === 'agent-install' ||
+            step.name === 'source' ||
+            step.name === 'loading'
+          ? '선택 전'
+          : lockedReason === undefined
+            ? choices.sourceLabel
+            : '내장 기본값 (agent 없음: 경로만)';
+
+  let body;
+  switch (step.name) {
+    case 'loading':
+      body = <Text dimColor>프로젝트 상태를 확인하는 중…</Text>;
+      break;
+    case 'broken':
+      body = (
+        <BrokenScreen
+          file={step.file}
+          reason={step.reason}
+          onExit={() => {
+            quit();
+          }}
+        />
+      );
+      break;
+    case 'initialized':
+      body = (
+        <InitializedScreen
+          state={step.state}
+          onExit={() => {
+            quit();
+          }}
+        />
+      );
+      break;
+    case 'interrupted':
+      body = (
+        <InterruptedScreen
+          state={step.state}
+          onDecide={async (id, decision) => {
+            await services.writeStoredPlan(cwd, resolveExternal(step.state.plan, id, decision));
+            showState(await readStep(services, cwd));
+          }}
+          onRetry={() => void retry(step.state.plan)}
+          onExit={() => {
+            quit();
+          }}
+        />
+      );
+      break;
+    case 'agents':
+      body = (
+        <AgentsScreen
+          detections={detections}
+          selected={selected}
+          onToggle={(id) => {
+            setSelected((list) =>
+              list.includes(id)
+                ? list.filter((item) => item !== id)
+                : AGENT_IDS.filter((item) => item === id || list.includes(item)),
+            );
+          }}
+          onRecheck={() => {
+            detect(AGENT_IDS);
+          }}
+          onNext={afterAgents}
+        />
+      );
+      break;
+    case 'agent-install':
+      body = (
+        <AgentInstallScreen
+          detections={detections}
+          selected={selected}
+          installs={installs}
+          onInstall={install}
+          onManual={manual}
+          onRecheck={(id, path) => {
+            detect([id], path);
+          }}
+          onDeselect={(id) => {
+            setSelected((list) => list.filter((item) => item !== id));
+          }}
+          onNext={afterAgents}
+          onBack={() => {
+            setStep({ name: 'agents' });
+          }}
+        />
+      );
+      break;
+    case 'source':
+      body = (
+        <SourceScreen
+          onBuiltin={() => {
+            choosePreset(BUILTIN_PRESET, { type: 'builtin' }, '내장 기본값');
+          }}
+          onLocal={(dir) => {
+            const absolute = isAbsolute(dir) ? dir : resolve(cwd, dir);
+            pendingSource.current = { source: { type: 'local' }, label: `로컬 ${absolute}` };
+            return openRepository(absolute);
+          }}
+          onGit={async (url, ref) => {
+            try {
+              await cleanupRepository();
+              const repo = await services.fetchGitRepository(url, ref);
+              repository.current = repo;
+              pendingSource.current = {
+                source: {
+                  type: 'git',
+                  url,
+                  ...(ref === undefined ? {} : { ref }),
+                  commit: repo.commit,
+                },
+                label: `Git ${url}${ref === undefined ? '' : `#${ref}`} (${repo.commit.slice(0, 12)})`,
+              };
+              return await openRepository(repo.dir);
+            } catch (error) {
+              return errorText(error);
+            }
+          }}
+          onBack={() => {
+            setStep({ name: 'agents' });
+          }}
+        />
+      );
+      break;
+    case 'preset-list':
+      body = (
+        <PresetListScreen
+          entries={step.entries}
+          onPick={(entry) => pickPreset(step.dir, entry)}
+          onBack={() => {
+            setStep({ name: 'source' });
+          }}
+        />
+      );
+      break;
+    case 'paths':
+      body = (
+        <PathsScreen
+          key={`${choices.preset.manifest.id}-${lockedReason ?? ''}`}
+          initial={choices.selection}
+          database={choices.database}
+          {...(lockedReason === undefined ? {} : { lockedReason })}
+          onNext={(selection, database) => {
+            const next = { ...choices, selection, database };
+            setChoices(next);
+            if (lockedReason !== undefined) void openReview(next);
+            else setStep({ name: 'skills' });
+          }}
+          onBack={() => {
+            setStep(lockedReason === undefined ? { name: 'source' } : { name: 'agents' });
+          }}
+        />
+      );
+      break;
+    case 'skills':
+      body = (
+        <SkillsScreen
+          preset={choices.preset}
+          agents={agents}
+          initial={choices.skills}
+          onNext={(skills) => {
+            setChoices({ ...choices, skills });
+            setStep({ name: 'hooks' });
+          }}
+          onBack={() => {
+            setStep({ name: 'paths' });
+          }}
+        />
+      );
+      break;
+    case 'hooks':
+      body = (
+        <HooksScreen
+          preset={choices.preset}
+          agents={agents}
+          selection={choices.selection}
+          initial={choices.hooks}
+          onNext={(hooks) => {
+            const next = { ...choices, hooks };
+            setChoices(next);
+            if (next.permissions !== undefined) setStep({ name: 'permissions' });
+            else void openReview(next);
+          }}
+          onBack={() => {
+            setStep({ name: 'skills' });
+          }}
+        />
+      );
+      break;
+    case 'permissions':
+      body = (
+        <PermissionsScreen
+          preset={choices.preset}
+          agents={agents}
+          selection={choices.selection}
+          initial={choices.permissions ?? defaultPermissions(choices.preset)}
+          onNext={(permissions) => {
+            const next = { ...choices, permissions };
+            setChoices(next);
+            void openReview(next);
+          }}
+          onBack={() => {
+            setStep({ name: 'hooks' });
+          }}
+        />
+      );
+      break;
+    case 'planning':
+      body = <Text dimColor>변경 계획을 만드는 중… (아직 아무것도 쓰지 않습니다)</Text>;
+      break;
+    case 'plan-error':
+      body = (
+        <PlanError
+          errors={step.errors}
+          onBack={() => {
+            setStep({ name: 'paths' });
+          }}
+        />
+      );
+      break;
+    case 'review':
+      body = (
+        <ReviewScreen
+          build={step.build}
+          plan={step.plan}
+          installs={installs}
+          onResolve={(id, resolution: ConflictResolution) => {
+            setStep({ ...step, plan: resolveConflict(step.plan, id, resolution) });
+          }}
+          onApply={() => void apply(step.build, step.plan)}
+          onBack={() => {
+            setStep(
+              lockedReason !== undefined
+                ? { name: 'paths' }
+                : choices.permissions !== undefined
+                  ? { name: 'permissions' }
+                  : { name: 'hooks' },
+            );
+          }}
+        />
+      );
+      break;
+    case 'applying':
+      body = <ApplyingScreen lines={progress} stopping={stopping} />;
+      break;
+    case 'result':
+      body = (
+        <ResultScreen
+          stored={step.stored}
+          {...(step.error === undefined ? {} : { error: step.error })}
+          git={step.git}
+          installs={installs}
+          references={step.references}
+          onExit={() => {
+            quit();
+          }}
+        />
+      );
+      break;
+  }
+
+  return (
+    <EditingContext value={setEditing}>
+      <Box flexDirection="column">
+        <Header
+          cwd={cwd}
+          source={sourceLabel}
+          {...(STEP_TITLES[step.name] === undefined ? {} : { step: STEP_TITLES[step.name] })}
+        />
+        {body}
+        {notice === undefined ? null : <Text color="yellow">{notice}</Text>}
+      </Box>
+    </EditingContext>
+  );
+}
+
+/** The first screen comes from what the project already has (SPEC §5). */
+async function readStep(services: Services, cwd: string): Promise<Step> {
+  try {
+    const state = await services.readProjectState(cwd);
+    if (state.kind === 'broken') return { name: 'broken', file: state.file, reason: state.reason };
+    if (state.kind === 'initialized') return { name: 'initialized', state };
+    if (state.kind === 'interrupted') return { name: 'interrupted', state };
+    return { name: 'agents' };
+  } catch (error) {
+    return { name: 'broken', file: '(프로젝트)', reason: errorText(error).join(' ') };
+  }
+}
+
+function PlanError(props: { readonly errors: readonly string[]; readonly onBack: () => void }) {
+  useInput((_input, key) => {
+    if (key.escape || key.return) props.onBack();
+  });
   return (
     <Box flexDirection="column">
-      <Text bold>agent-harness-initializer</Text>
-      <Text>작업 디렉터리: {cwd}</Text>
-      <Text dimColor>초기 설정 흐름은 아직 구현되지 않았습니다.</Text>
-      <Text dimColor>Esc 또는 q: 종료</Text>
+      <Text bold color="red">
+        변경 계획을 만들 수 없습니다. 아무것도 쓰지 않았습니다.
+      </Text>
+      <ErrorLines errors={props.errors} />
+      <Help>Enter/Esc 경로 화면으로 · q 종료</Help>
     </Box>
   );
+}
+
+function recordedLabel(source: unknown): string {
+  if (typeof source !== 'object' || source === null) return '알 수 없음';
+  const value = source as Record<string, unknown>;
+  if (value.type === 'git')
+    return `Git ${String(value.url)}${typeof value.ref === 'string' ? `#${value.ref}` : ''}`;
+  if (value.type === 'local') return '로컬 묶음';
+  return '내장 기본값';
 }
