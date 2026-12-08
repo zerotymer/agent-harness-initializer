@@ -10,3 +10,4 @@ c9bc33b6-37de-4010-8999-49bfe9aa4eb5 | preset 저장소 가져오기·검증(JSO
 d7c119ad-5223-446e-b564-21eaee38c988 | hook 어댑터(Claude·Codex·Antigravity) 등록, run.mjs로 HARNESS_* 전달, json-merge 병합·백업, 이력 기록 | 2026-12-03 15:44:13 +0900
 d4e0c4ba-acd4-4c6f-b1c4-608419b519f6 | agent 권한 규칙(공통 모델·내장 묶음·사용자 규칙)을 Claude settings와 Codex rules에 등록 | 2026-12-03 15:55:11 +0900
 37e046d8-9e02-4140-a125-56a8443b20dd | 재실행 상태 판정·lock 기반 읽기 전용 검증, .harness/plan.json 저장 계획으로 미완료 항목만 재시도 | 2026-12-03 16:10:40 +0900
+3c009819-9875-4b16-9039-4e0fc44c7616 | TUI 흐름 통합(agent 선택·설치, preset, 경로·DB·skills·hooks·권한, 검토·충돌, 적용, 결과)과 SPEC §11 완료 기준 검증 | 2026-12-08 17:08:40 +0900
