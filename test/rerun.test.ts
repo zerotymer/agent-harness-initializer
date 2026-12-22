@@ -288,7 +288,7 @@ describe('external installs in the stored plan', () => {
     const bin = join(dir, 'bin');
     await mkdir(bin);
     // A stand-in npx: "fail/repo" fails, anything else installs its --skill names.
-    await fakeCommand(
+    fakeCommand(
       bin,
       'npx',
       `

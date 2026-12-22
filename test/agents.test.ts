@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -37,13 +37,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function script(dir: string, name: string, body: string): string {
-  const path = join(dir, name);
-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
-  chmodSync(path, 0o755);
-  return path;
-}
-
 const linux = (PATH: string): Platform => ({ os: 'linux', env: { PATH } });
 const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '', timedOut: false });
 
@@ -62,11 +55,12 @@ function fakeRunner(...answers: ((file: string, args: readonly string[]) => RunR
 const posix = process.platform !== 'win32';
 
 describe('findExecutable', () => {
+  // Windows has no executable bit; it goes by extension (next test).
   it.runIf(posix)('finds an executable on PATH and ignores non-executable files', async () => {
     const a = bin();
     const b = bin();
     writeFileSync(join(a, 'codex'), 'not executable');
-    const real = script(b, 'codex', 'echo 1.0.0');
+    const real = fakeCommand(b, 'codex', '');
     expect(await findExecutable('codex', linux(`${a}:${b}`))).toBe(real);
     expect(await findExecutable('missing', linux(`${a}:${b}`))).toBeUndefined();
   });
@@ -89,7 +83,7 @@ describe('commandFor', () => {
     });
     expect(commandFor('C:\\내 폴더\\pi.cmd', ['--version'], win)).toEqual({
       file: 'C:\\Windows\\system32\\cmd.exe',
-      args: ['/d', '/c', 'C:\\내 폴더\\pi.cmd', '--version'],
+      args: ['/d', '/c', 'call', 'C:\\내 폴더\\pi.cmd', '--version'],
     });
   });
 
@@ -100,7 +94,7 @@ describe('commandFor', () => {
   // Like C:\\Program Files\\nodejs\\npx.cmd with a local skill source that has a space.
   it('passes arguments through when both the command and an argument have spaces', async () => {
     const dir = bin();
-    await fakeCommand(dir, 'echo-args', 'console.log(JSON.stringify(process.argv.slice(2)));');
+    fakeCommand(dir, 'echo-args', 'console.log(JSON.stringify(process.argv.slice(2)));');
     const path = await findExecutable('echo-args', platformWith(dir));
     const args = ['add', './내 skills/a b', '--yes'];
     const command = commandFor(path ?? '', args);
@@ -113,7 +107,7 @@ describe('commandFor', () => {
 
 describe('detectAgent', () => {
   it('reports not installed when the executable is missing', async () => {
-    expect(await detectAgent('claude', { platform: linux(bin()) })).toEqual({
+    expect(await detectAgent('claude', { platform: platformWith(bin()) })).toEqual({
       id: 'claude',
       status: 'not-installed',
     });
@@ -124,10 +118,10 @@ describe('detectAgent', () => {
     expect(detection.status).toBe('unsupported');
   });
 
-  it.runIf(posix)('runs the version command and reads the version', async () => {
+  it('runs the version command and reads the version', async () => {
     const dir = bin();
-    const path = script(dir, 'claude', 'echo "2.1.333 (Claude Code)"');
-    expect(await detectAgent('claude', { platform: linux(dir) })).toEqual({
+    const path = fakeCommand(dir, 'claude', "console.log('2.1.333 (Claude Code)')");
+    expect(await detectAgent('claude', { platform: platformWith(dir) })).toEqual({
       id: 'claude',
       status: 'installed',
       path,
@@ -135,33 +129,36 @@ describe('detectAgent', () => {
     });
   });
 
-  it.runIf(posix)('does not trust a file that is found but does not answer', async () => {
+  it('does not trust a file that is found but does not answer', async () => {
     const dir = bin();
-    script(dir, 'agy', 'sleep 5');
-    const slow = await detectAgent('antigravity', { platform: linux(dir), timeoutMs: 200 });
+    fakeCommand(dir, 'agy', 'setTimeout(() => {}, 5000)');
+    const slow = await detectAgent('antigravity', { platform: platformWith(dir), timeoutMs: 200 });
     expect(slow).toMatchObject({ status: 'check-failed' });
 
     const broken = bin();
-    script(broken, 'codex', 'echo boom >&2; exit 3');
-    const failed = await detectAgent('codex', { platform: linux(broken) });
+    fakeCommand(broken, 'codex', "console.error('boom'); process.exitCode = 3");
+    const failed = await detectAgent('codex', { platform: platformWith(broken) });
     expect(failed).toMatchObject({ status: 'check-failed' });
     if (failed.status === 'check-failed') expect(failed.reason).toContain('boom');
 
     const silent = bin();
-    script(silent, 'pi', 'echo hello');
-    expect(await detectAgent('pi', { platform: linux(silent) })).toMatchObject({
+    fakeCommand(silent, 'pi', "console.log('hello')");
+    expect(await detectAgent('pi', { platform: platformWith(silent) })).toMatchObject({
       status: 'check-failed',
     });
   });
 
-  it.runIf(posix)('re-checks with a path the user typed', async () => {
+  it('re-checks with a path the user typed', async () => {
     const dir = bin();
-    const path = script(dir, 'my-claude', 'echo 2.0.0');
+    const path = fakeCommand(dir, 'my-claude', "console.log('2.0.0')");
     expect(
-      await detectAgent('claude', { platform: linux(''), executablePath: path }),
+      await detectAgent('claude', { platform: platformWith(''), executablePath: path }),
     ).toMatchObject({ status: 'installed', version: '2.0.0' });
     expect(
-      await detectAgent('claude', { platform: linux(''), executablePath: join(dir, 'nope') }),
+      await detectAgent('claude', {
+        platform: platformWith(''),
+        executablePath: join(dir, 'nope'),
+      }),
     ).toMatchObject({ status: 'check-failed' });
   });
 });
@@ -224,30 +221,26 @@ describe('installAgent (mocked)', () => {
   /** A PATH directory holding a fake npm; the runner decides what "running" it does. */
   function withNpm(): { dir: string; npm: string } {
     const dir = bin();
-    const npm = join(dir, 'npm');
-    writeFileSync(npm, '#!/bin/sh\nexit 99\n');
-    chmodSync(npm, 0o755);
-    return { dir, npm };
+    return { dir, npm: fakeCommand(dir, 'npm', 'process.exitCode = 99') };
   }
 
-  it.runIf(posix)('runs npm with an argument array, then re-checks', async () => {
+  it('runs npm with an argument array, then re-checks', async () => {
     const { dir, npm } = withNpm();
     const { runner, calls } = fakeRunner(
       () => {
-        script(dir, 'claude', 'echo 2.1.400');
+        fakeCommand(dir, 'claude', '');
         return ok('added 1 package');
       },
       () => ok('2.1.400 (Claude Code)'),
     );
 
-    const result = await installAgent('claude', { platform: linux(dir), runner });
+    const result = await installAgent('claude', { platform: platformWith(dir), runner });
 
     expect(result.outcome).toBe('installed');
-    expect(calls[0]).toEqual({
-      file: npm,
-      args: ['install', '--global', '@anthropic-ai/claude-code@latest'],
-    });
-    expect(calls[1]?.args).toEqual(['--version']);
+    expect(calls[0]).toEqual(
+      commandFor(npm, ['install', '--global', '@anthropic-ai/claude-code@latest']),
+    );
+    expect(calls[1]?.args.at(-1)).toBe('--version');
   });
 
   it('runs npm.cmd through cmd.exe on Windows', async () => {
@@ -266,12 +259,20 @@ describe('installAgent (mocked)', () => {
     const result = await installAgent('codex', { platform, runner });
     expect(calls[0]).toEqual({
       file: 'cmd.exe',
-      args: ['/d', '/c', join(dir, 'npm.cmd'), 'install', '--global', '@openai/codex@latest'],
+      args: [
+        '/d',
+        '/c',
+        'call',
+        join(dir, 'npm.cmd'),
+        'install',
+        '--global',
+        '@openai/codex@latest',
+      ],
     });
     expect(result).toMatchObject({ outcome: 'failed' });
   });
 
-  it.runIf(posix)('explains a permission error without suggesting sudo', async () => {
+  it('explains a permission error without suggesting sudo', async () => {
     const { dir } = withNpm();
     const { runner } = fakeRunner(() => ({
       code: 243,
@@ -279,29 +280,29 @@ describe('installAgent (mocked)', () => {
       stderr: 'npm ERR! code EACCES',
       timedOut: false,
     }));
-    const result = await installAgent('codex', { platform: linux(dir), runner });
+    const result = await installAgent('codex', { platform: platformWith(dir), runner });
     expect(result).toMatchObject({ outcome: 'failed', output: 'npm ERR! code EACCES' });
     if (result.outcome === 'failed') expect(result.reason).toContain('npm prefix');
   });
 
   it('fails clearly when npm is missing', async () => {
     const { runner, calls } = fakeRunner();
-    const result = await installAgent('pi', { platform: linux(bin()), runner });
+    const result = await installAgent('pi', { platform: platformWith(bin()), runner });
     expect(result).toMatchObject({ outcome: 'failed', reason: 'npm을 찾을 수 없습니다.' });
     expect(calls).toHaveLength(0);
   });
 
-  it.runIf(posix)('fails when npm exits 0 but the agent is still not found', async () => {
+  it('fails when npm exits 0 but the agent is still not found', async () => {
     const { dir } = withNpm();
     const { runner } = fakeRunner(() => ok('done'));
-    const result = await installAgent('pi', { platform: linux(dir), runner });
+    const result = await installAgent('pi', { platform: platformWith(dir), runner });
     expect(result).toMatchObject({ outcome: 'failed' });
     if (result.outcome === 'failed') expect(result.detection?.status).toBe('not-installed');
   });
 
   it('gives manual steps for Antigravity and runs nothing', async () => {
     const { runner, calls } = fakeRunner();
-    const result = await installAgent('antigravity', { platform: linux(bin()), runner });
+    const result = await installAgent('antigravity', { platform: platformWith(bin()), runner });
     expect(result).toMatchObject({
       outcome: 'manual',
       manual: { command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
@@ -309,14 +310,14 @@ describe('installAgent (mocked)', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it.runIf(posix)('never reinstalls or updates an installed agent', async () => {
+  it('never reinstalls or updates an installed agent', async () => {
     const { dir } = withNpm();
-    script(dir, 'codex', 'echo 0.171.0');
+    fakeCommand(dir, 'codex', '');
     const { runner, calls } = fakeRunner(() => ok('codex-cli 0.171.0'));
-    const result = await installAgent('codex', { platform: linux(dir), runner });
+    const result = await installAgent('codex', { platform: platformWith(dir), runner });
     expect(result.outcome).toBe('failed');
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.args).toEqual(['--version']);
+    expect(calls[0]?.args.at(-1)).toBe('--version');
   });
 });
 
@@ -377,7 +378,7 @@ describe('evaluateSelection (§11-13, 14)', () => {
 });
 
 describe('real environment', () => {
-  it.runIf(posix)('detects agents actually installed on this machine', async () => {
+  it('detects agents actually installed on this machine', async () => {
     const results = await Promise.all(AGENT_IDS.map((id) => detectAgent(id)));
     for (const result of results) {
       // Whatever is installed here must be recognized with a version, not merely found.

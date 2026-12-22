@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,13 +56,14 @@ let log: string;
 let platform: Platform;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'ahi-skills-'));
+  // The real path: macOS links /var, Windows shortens names, and child processes see neither.
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'ahi-skills-')));
   const bin = join(dir, 'bin');
   root = join(dir, 'project');
   log = join(dir, 'calls.log');
   await mkdir(bin);
   await mkdir(root);
-  await fakeCommand(bin, 'npx', FAKE_NPX);
+  fakeCommand(bin, 'npx', FAKE_NPX);
   vi.stubEnv('FAKE_LOG', log);
   vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`);
   platform = platformWith(bin);

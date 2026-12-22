@@ -396,7 +396,7 @@ describe('4: SIGKILL while applying (real process)', () => {
 
 describe('external installs', () => {
   it('6: stops before the first install; the retry runs only installs', async () => {
-    await fakeNpx(NPX_OK);
+    fakeNpx(NPX_OK);
     const first = await abortAfter('z', await start([skill('s')]));
     expect(first.local.complete).toBe(true);
     expect(first.complete).toBe(false);
@@ -414,7 +414,7 @@ describe('external installs', () => {
   });
 
   it('7: SIGKILL during an install asks the user, then follows the answer', async () => {
-    await fakeNpx(`process.kill(Number(process.env.AHI_CLI_PID), 'SIGKILL');`);
+    fakeNpx(`process.kill(Number(process.env.AHI_CLI_PID), 'SIGKILL');`);
     await start([skill('s'), skill('later')]);
     const died = await retryWithCli({});
     expectKilled(died);
@@ -424,7 +424,7 @@ describe('external installs', () => {
     await expect(runSession(root, plan)).rejects.toThrow('결과를 확인하지 않은');
     expect(await screen('결과를 확인해 알려주세요')).toContain('skill s');
 
-    await fakeNpx(NPX_OK);
+    fakeNpx(NPX_OK);
     for (const [decision, expected] of [
       ['installed', ['later']],
       ['retry', ['s', 'later']],
@@ -440,12 +440,12 @@ describe('external installs', () => {
   });
 
   it('8: retries only the failed install and records each success once', async () => {
-    await fakeNpx(`if (process.argv.includes('bad/repo')) process.exit(1);${NPX_OK}`);
+    fakeNpx(`if (process.argv.includes('bad/repo')) process.exit(1);${NPX_OK}`);
     const stored = await start([skill('good'), skill('bad', 'bad/repo')]);
     await runSession(root, stored, { skills: { platform: platform() } });
     const { plan } = await interrupted();
     expect(plan.external.map((item) => item.status)).toEqual(['installed', 'failed']);
-    await fakeNpx(NPX_OK);
+    fakeNpx(NPX_OK);
     const ran: string[] = [];
     const result = await runSession(root, plan, {
       skills: { platform: platform() },

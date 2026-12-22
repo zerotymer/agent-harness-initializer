@@ -1,20 +1,23 @@
-import { chmod, writeFile } from 'node:fs/promises';
+import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Platform } from '../src/external/process.js';
 
 /**
- * Puts a command written in Node (CommonJS) into `dir`: a script with a
- * shebang, or on Windows a `.cmd` wrapper like the ones npm installs, so the
- * real way of starting it is tested on every OS.
+ * Puts a command written in Node (CommonJS) into `dir` and returns its path:
+ * a script with a shebang, or on Windows a `.cmd` wrapper like the ones npm
+ * installs, so the real way of starting it is tested on every OS.
  */
-export async function fakeCommand(dir: string, name: string, body: string): Promise<void> {
+export function fakeCommand(dir: string, name: string, body: string): string {
   if (process.platform === 'win32') {
-    await writeFile(join(dir, `${name}.js`), body);
-    await writeFile(join(dir, `${name}.cmd`), `@"${process.execPath}" "%~dp0${name}.js" %*\r\n`);
-    return;
+    const wrapper = join(dir, `${name}.cmd`);
+    writeFileSync(join(dir, `${name}.js`), body);
+    writeFileSync(wrapper, `@"${process.execPath}" "%~dp0${name}.js" %*\r\n`);
+    return wrapper;
   }
-  await writeFile(join(dir, name), `#!${process.execPath}\n${body}`);
-  await chmod(join(dir, name), 0o755);
+  const path = join(dir, name);
+  writeFileSync(path, `#!${process.execPath}\n${body}`);
+  chmodSync(path, 0o755);
+  return path;
 }
 
 /** This OS, with only `path` to search for commands. */

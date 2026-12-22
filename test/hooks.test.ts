@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -77,7 +77,8 @@ const hook = (id: string, agent: string, event: string, source = 'hooks/dump.mjs
 });
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'ahi-hooks-'));
+  // The real path: macOS links /var, Windows shortens names, and child processes see neither.
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'ahi-hooks-')));
   // Spaces and Korean in the project path (SPEC §8).
   root = join(dir, '내 프로젝트 dir');
   repo = join(dir, 'repo');

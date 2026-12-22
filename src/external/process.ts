@@ -168,5 +168,7 @@ export function commandFor(
   if ([path, ...args].some((part) => unsafe.test(part))) {
     return { error: `cmd.exe로 안전하게 실행할 수 없는 경로입니다: ${path}` };
   }
-  return { file: platform.env.ComSpec ?? 'cmd.exe', args: ['/d', '/c', path, ...args] };
+  // `call` first: when the text after /c starts with a quote, cmd.exe strips the outer
+  // quotes, which breaks a path with spaces followed by an argument with spaces.
+  return { file: platform.env.ComSpec ?? 'cmd.exe', args: ['/d', '/c', 'call', path, ...args] };
 }

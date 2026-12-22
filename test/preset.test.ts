@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -289,6 +290,7 @@ describe('loading repositories', () => {
     expect(await errorsOf(load(root, 'basic'))).toContain('지원하지 않는 템플릿 변수');
   });
 
+  // Creating links needs extra rights on Windows.
   it.runIf(process.platform !== 'win32')(
     'rejects source files reached through a link',
     async () => {
@@ -371,13 +373,16 @@ describe('fetching remote repositories', () => {
     }
   });
 
+  // Creating links needs extra rights on Windows.
   it.runIf(process.platform !== 'win32')('checks out links as plain files', async () => {
     const source = copy(TEAM_B);
     symlinkSync('/etc/hostname', join(source, 'link'));
     const repo = gitRepo(source);
     const fetched = await fetchGitRepository(repo.url, undefined, { allowFileUrls: true });
     try {
-      expect(readFileSync(join(fetched.dir, 'link'), 'utf8')).toBe('/etc/hostname');
+      expect(readFileSync(join(fetched.dir, 'link'), 'utf8')).toBe(
+        readlinkSync(join(repo.dir, 'link')),
+      );
     } finally {
       await fetched.cleanup();
     }

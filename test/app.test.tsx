@@ -320,7 +320,7 @@ describe('skills failure and retry (SPEC §11-6, 9)', () => {
   it('reports a failed skill apart from local items and retries only it', async () => {
     const bin = join(dir, 'bin');
     await mkdir(bin);
-    await fakeCommand(bin, 'npx', FAKE_NPX);
+    fakeCommand(bin, 'npx', FAKE_NPX);
     vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`);
     const platform = platformWith(bin);
 
@@ -413,7 +413,7 @@ describe('skills failure and retry (SPEC §11-6, 9)', () => {
     // Rerun: only the failed skill is retried.
     const state = await readProjectState(root);
     expect(state.kind).toBe('interrupted');
-    await fakeCommand(bin, 'npx', FAKE_NPX.replace("source.startsWith('net/')", 'false'));
+    fakeCommand(bin, 'npx', FAKE_NPX.replace("source.startsWith('net/')", 'false'));
     const again = render(<App cwd={root} services={services} skillOptions={{ platform }} />);
     const frame = await until(again, '이전 적용이 끝나지 않았습니다');
     expect(frame).toContain('재시도할 로컬 항목 0개');

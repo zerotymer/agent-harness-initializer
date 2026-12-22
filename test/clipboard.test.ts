@@ -26,6 +26,7 @@ function tool(dir: string, name: string, body = 'cat > /dev/null'): void {
   chmodSync(join(dir, name), 0o755);
 }
 
+// These run fake POSIX clipboard tools; Windows only ever uses its own clip.exe.
 const posix = process.platform !== 'win32';
 const COMMAND = 'curl -fsSL https://claude.ai/install.sh | bash';
 
