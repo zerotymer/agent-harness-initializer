@@ -46,4 +46,20 @@ SPEC §10이 정한 Linux·macOS·Windows 검증을 GitHub Actions로 자동화�
 
 ## 결과
 
-(작업 중 기록)
+첫 실행에서 Linux는 통과했고 macOS 4건, Windows 2건이 실패했다.
+
+제품 결함(수정함):
+
+- **원격 preset의 줄바꿈:** 사용자의 `core.autocrlf`가 켜져 있으면(Windows의 일반적인 설정) 받은 파일이 CRLF로 바뀌어 내용과 lock 해시가 OS마다 달랐다. checkout에 `core.autocrlf=false`, `core.eol=lf`를 지정했다. 저장소가 `.gitattributes`로 직접 지정한 줄바꿈은 그대로 따른다.
+- **Windows `.cmd` 실행:** 명령 경로와 인자에 모두 공백이 있으면(`C:\Program Files\nodejs\npx.cmd`와 공백이 든 로컬 skill 경로) `cmd.exe`가 바깥 따옴표를 벗겨 실행하지 못했다. `cmd.exe /d /c call <경로> <인자>`로 바꿨다.
+
+테스트 문제(수정함): 임시 폴더의 심볼릭 링크(macOS `/var`)와 짧은 이름(Windows `RUNNER~1`), shebang 스크립트, PATH 구분자 `:`, `npx` 직접 실행.
+
+Windows에서 건너뛰는 테스트와 이유:
+
+- 실행 권한 비트·디렉터리 권한이 필요한 것: Windows에 없는 기능이다. 쓰기 실패 후 재시도는 `interrupt.test.tsx`의 시나리오 3이 대신 검증한다.
+- 심볼릭 링크를 만드는 preset 테스트: Windows에서는 별도 권한이 필요하다.
+- SIGTERM·SIGHUP(0014의 시나리오 9): Windows는 이 신호를 알리지 않고 프로세스를 끝낸다. 강제 종료 시나리오 4·7은 Windows에서도 통과한다.
+- 클립보드의 POSIX 도구 테스트: Windows는 `clip.exe`만 쓴다. `clip.exe`로 실제 복사하는 것은 자동으로 검증하지 않는다.
+
+CI로 확인하지 못하는 것: 실제 터미널에서의 TUI 조작, 실제 agent 설치와 agent의 hook 실행.

@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run build`: compile `src/` to `dist/` (`tsconfig.build.json`). `dist/cli.js` is the `bin` entry.
 - `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`.
 - `npm test`: Vitest. Its global setup builds first, because `test/cli.test.ts` runs `dist/cli.js`. Single file: `npx vitest run test/cli.test.ts`; single test: add `-t "<name>"`.
+- CI (`.github/workflows/ci.yml`) runs on every push: tests on Linux, macOS and Windows, static checks, and the packed CLI through `npx`. In tests, make fake commands with `test/fake-command.ts` so they also start on Windows.
 - Try the packaged CLI: `npm pack`, then in an empty directory `npx --yes --package <path>/agent-harness-initializer-0.0.0.tgz agent-harness-initializer`. It needs a real TTY; without one it prints guidance, exits 1 and writes nothing.
 
 ## Architecture

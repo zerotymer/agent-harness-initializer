@@ -238,7 +238,11 @@ describe('installAgent (mocked)', () => {
 
     expect(result.outcome).toBe('installed');
     expect(calls[0]).toEqual(
-      commandFor(npm, ['install', '--global', '@anthropic-ai/claude-code@latest']),
+      commandFor(
+        npm,
+        ['install', '--global', '@anthropic-ai/claude-code@latest'],
+        platformWith(dir),
+      ),
     );
     expect(calls[1]?.args.at(-1)).toBe('--version');
   });
@@ -302,7 +306,7 @@ describe('installAgent (mocked)', () => {
 
   it('gives manual steps for Antigravity and runs nothing', async () => {
     const { runner, calls } = fakeRunner();
-    const result = await installAgent('antigravity', { platform: platformWith(bin()), runner });
+    const result = await installAgent('antigravity', { platform: linux(bin()), runner });
     expect(result).toMatchObject({
       outcome: 'manual',
       manual: { command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
