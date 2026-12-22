@@ -1,14 +1,35 @@
 {
   "name": "agent-harness-initializer",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "TUI that sets up an agent harness (instructions, Git rules, agent guidance, skills and hooks) in a project.",
+  "keywords": [
+    "agent",
+    "harness",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "skills",
+    "hooks",
+    "tui"
+  ],
+  "license": "MIT",
+  "author": "zerotymer",
+  "homepage": "https://github.com/zerotymer/agent-harness-initializer#readme",
+  "bugs": "https://github.com/zerotymer/agent-harness-initializer/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zerotymer/agent-harness-initializer.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "agent-harness-initializer": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
     "node": ">=24.15"
@@ -21,7 +42,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepack": "npm run build"
+    "prepack": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && npm run build"
   },
   "dependencies": {
     "ajv": "8.20.0",

@@ -260,7 +260,7 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 
 | 항목 | 결정 | 근거 |
 |---|---|---|
-| 패키지·실행 | npm 패키지 `agent-harness-initializer`, `npx agent-harness-initializer`로 실행 | 저장소 이름과 일치. npm 이름 선점 여부는 배포 전 확인 |
+| 패키지·실행 | npm 패키지 `agent-harness-initializer`, `npx agent-harness-initializer`로 실행 | 저장소 이름과 일치. 2026-12-22 npm에 같은 이름의 패키지가 없음을 확인. 배포 절차는 [RELEASING.md](RELEASING.md) |
 | 관리 블록 표식 | `agent-harness-initializer` (`# BEGIN agent-harness-initializer` 등) | 패키지명과 일치 |
 | 언어 | TypeScript strict, ESM | |
 | 최소 Node.js | `>=24.15` (`engines`에 명시) | Node 24는 2028-04까지 지원. 내장 `node:sqlite`가 24.15부터 릴리스 후보(Stability 1.2) |

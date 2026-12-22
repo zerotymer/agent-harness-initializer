@@ -8,7 +8,8 @@
 - `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`.
 - `npm test`: Vitest. `test/cli.test.ts`가 `dist/cli.js`를 실행하므로 전역 설정에서 먼저 빌드한다. 파일 하나: `npx vitest run test/cli.test.ts`, 테스트 하나: `-t "<이름>"`을 붙인다.
 - CI(`.github/workflows/ci.yml`)는 push마다 Linux·macOS·Windows 테스트, 정적 검사, 패키지를 `npx`로 실행하는 확인을 한다. 테스트에서 가짜 명령은 Windows에서도 실행되도록 `test/fake-command.ts`로 만든다.
-- 패키지로 실행해 보기: `npm pack` 후 빈 디렉터리에서 `npx --yes --package <경로>/agent-harness-initializer-0.0.0.tgz agent-harness-initializer`. 실제 TTY가 필요하며, 없으면 안내를 출력하고 종료 코드 1로 끝나며 아무것도 쓰지 않는다.
+- 배포: `v*` 태그를 push하면 `.github/workflows/release.yml`이 npm에 승인 대기 상태로 올린다. 절차는 `references/RELEASING.md`에 있다.
+- 패키지로 실행해 보기: `npm pack` 후 빈 디렉터리에서 `npx --yes --package <경로>/agent-harness-initializer-<version>.tgz agent-harness-initializer`. 실제 TTY가 필요하며, 없으면 안내를 출력하고 종료 코드 1로 끝나며 아무것도 쓰지 않는다.
 
 ## 구조
 
