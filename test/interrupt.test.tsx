@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,6 +22,7 @@ import {
   parseStoredPlan,
   unfinishedItems,
 } from '../src/plan/stored-plan.js';
+import { fakeCommand, platformWith } from './fake-command.js';
 
 /** B-004 (instruction 0014): one test per point where a run can stop. */
 
@@ -166,6 +167,7 @@ async function abortAfter(id: string, stored: StoredPlan) {
 const PRELOAD = `
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+process.env.AHI_CLI_PID = String(process.pid);
 process.stdin.isTTY = true;
 process.stdin.setRawMode = () => process.stdin;
 process.stdout.isTTY = true;
@@ -195,6 +197,12 @@ interface CliExit {
   readonly code: number | null;
   readonly signal: NodeJS.Signals | null;
   readonly output: string;
+}
+
+/** Windows has no signals: a killed process just ends with a non-zero code. */
+function expectKilled(exit: CliExit): void {
+  if (process.platform === 'win32') expect(exit.code, exit.output).not.toBe(0);
+  else expect(exit.signal, exit.output).toBe('SIGKILL');
 }
 
 /** Runs dist/cli.js on the stored plan, presses Enter to retry and waits for it to end. */
@@ -246,19 +254,13 @@ async function retryWithCli(
   });
 }
 
-async function fakeNpx(body: string): Promise<void> {
-  await writeFile(join(bin, 'npx'), `#!/usr/bin/env node\n${body}`);
-  await chmod(join(bin, 'npx'), 0o755);
-}
+const fakeNpx = (body: string) => fakeCommand(bin, 'npx', body);
 const NPX_OK = `
 const args = process.argv.slice(2);
 const names = args.flatMap((a, i) => (a === '--skill' ? [args[i + 1]] : []));
 console.log(JSON.stringify(names.map((name) => ({ name, status: 'installed', agents: ['Claude Code'] }))));
 `;
-const platform = () => ({
-  os: process.platform,
-  env: { PATH: [bin, dirname(process.execPath)].join(delimiter) },
-});
+const platform = () => platformWith(bin);
 
 async function screen(text: string): Promise<string> {
   const app = render(<App cwd={root} />);
@@ -341,7 +343,7 @@ describe('stopping between local items', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('4: SIGKILL while applying (real process)', () => {
+describe('4: SIGKILL while applying (real process)', () => {
   const cases: [kill: string, applied: string[], left: string[]][] = [
     // Written, but the plan was not saved: recognized by content.
     ['after:a.txt', ['a'], ['one', 'two', 'm1', 'm2', 'db', 'z']],
@@ -362,7 +364,7 @@ describe.skipIf(process.platform === 'win32')('4: SIGKILL while applying (real p
     it(`finishes after dying ${kill}`, async () => {
       await start();
       const died = await retryWithCli({ AHI_KILL: kill });
-      expect(died.signal, died.output).toBe('SIGKILL');
+      expectKilled(died);
       if (kill.startsWith('before:')) expect(await leftovers()).toHaveLength(1);
 
       const { plan, check } = await interrupted();
@@ -411,34 +413,31 @@ describe('external installs', () => {
     await expectFinished();
   });
 
-  it.skipIf(process.platform === 'win32')(
-    '7: SIGKILL during an install asks the user, then follows the answer',
-    async () => {
-      await fakeNpx(`process.kill(process.ppid, 'SIGKILL');`);
-      await start([skill('s'), skill('later')]);
-      const died = await retryWithCli({});
-      expect(died.signal, died.output).toBe('SIGKILL');
-      const { plan, check } = await interrupted();
-      expect(check.unknownExternal).toEqual(['s']);
-      expect(check.retry).toEqual([]);
-      await expect(runSession(root, plan)).rejects.toThrow('결과를 확인하지 않은');
-      expect(await screen('결과를 확인해 알려주세요')).toContain('skill s');
+  it('7: SIGKILL during an install asks the user, then follows the answer', async () => {
+    await fakeNpx(`process.kill(Number(process.env.AHI_CLI_PID), 'SIGKILL');`);
+    await start([skill('s'), skill('later')]);
+    const died = await retryWithCli({});
+    expectKilled(died);
+    const { plan, check } = await interrupted();
+    expect(check.unknownExternal).toEqual(['s']);
+    expect(check.retry).toEqual([]);
+    await expect(runSession(root, plan)).rejects.toThrow('결과를 확인하지 않은');
+    expect(await screen('결과를 확인해 알려주세요')).toContain('skill s');
 
-      await fakeNpx(NPX_OK);
-      for (const [decision, expected] of [
-        ['installed', ['later']],
-        ['retry', ['s', 'later']],
-      ] as const) {
-        const ran: string[] = [];
-        const result = await runSession(root, resolveExternal(plan, 's', decision), {
-          skills: { platform: platform() },
-          onExternal: (item) => ran.push(item.id),
-        });
-        expect(ran).toEqual(expected);
-        expect(result.complete).toBe(true);
-      }
-    },
-  );
+    await fakeNpx(NPX_OK);
+    for (const [decision, expected] of [
+      ['installed', ['later']],
+      ['retry', ['s', 'later']],
+    ] as const) {
+      const ran: string[] = [];
+      const result = await runSession(root, resolveExternal(plan, 's', decision), {
+        skills: { platform: platform() },
+        onExternal: (item) => ran.push(item.id),
+      });
+      expect(ran).toEqual(expected);
+      expect(result.complete).toBe(true);
+    }
+  });
 
   it('8: retries only the failed install and records each success once', async () => {
     await fakeNpx(`if (process.argv.includes('bad/repo')) process.exit(1);${NPX_OK}`);
@@ -459,6 +458,7 @@ describe('external installs', () => {
   });
 });
 
+// Windows ends a process on these signals without telling it.
 describe.skipIf(process.platform === 'win32')('9: SIGTERM and SIGHUP (real process)', () => {
   it.each([
     ['SIGTERM', 143, 1],

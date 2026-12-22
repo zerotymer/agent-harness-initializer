@@ -72,6 +72,9 @@ function gitConfig(hooksDir: string, allowFileUrls: boolean): string[] {
     ...(allowFileUrls ? ['protocol.file.allow=always'] : []),
     `core.hooksPath=${hooksDir}`,
     'core.symlinks=false',
+    // Files must be the committed bytes on every OS: the lock records their hashes.
+    'core.autocrlf=false',
+    'core.eol=lf',
     'core.fsmonitor=false',
     'submodule.recurse=false',
     'filter.lfs.smudge=',

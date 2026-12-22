@@ -1,6 +1,6 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_FILE, appendHistory, skillHistory } from '../src/apply/history.js';
 import type { InteractiveRunner, Platform, Runner } from '../src/external/process.js';
@@ -14,12 +14,13 @@ import {
   skillCommand,
   skillTargets,
 } from '../src/external/skills.js';
+import { fakeCommand, platformWith } from './fake-command.js';
 
 /**
  * A stand-in for `npx` that behaves like `skills add` for a few sources and
  * records its arguments and working directory. No network.
  */
-const FAKE_NPX = `#!/usr/bin/env node
+const FAKE_NPX = `
 const { appendFileSync, readFileSync, writeFileSync, existsSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cwd: process.cwd(), args }) + '\\n');
@@ -61,11 +62,10 @@ beforeEach(async () => {
   log = join(dir, 'calls.log');
   await mkdir(bin);
   await mkdir(root);
-  await writeFile(join(bin, 'npx'), FAKE_NPX);
-  await chmod(join(bin, 'npx'), 0o755);
+  await fakeCommand(bin, 'npx', FAKE_NPX);
   vi.stubEnv('FAKE_LOG', log);
-  vi.stubEnv('PATH', `${bin}:${process.env.PATH ?? ''}`);
-  platform = { os: 'linux', env: { PATH: bin } };
+  vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`);
+  platform = platformWith(bin);
 });
 
 afterEach(async () => {
@@ -159,7 +159,7 @@ describe('installSkill', () => {
   it('tells a missing npx apart', async () => {
     const result = await installSkill(request(), {
       root,
-      platform: { os: 'linux', env: { PATH: join(dir, 'none') } },
+      platform: platformWith(join(dir, 'none')),
     });
     expect(result).toMatchObject({ status: 'failed', failure: 'npx-missing' });
   });

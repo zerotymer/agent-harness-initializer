@@ -21,7 +21,9 @@ import {
   type Runner,
   commandFor,
   findExecutable,
+  runProcess,
 } from '../src/external/process.js';
+import { fakeCommand, platformWith } from './fake-command.js';
 
 const dirs: string[] = [];
 
@@ -93,6 +95,19 @@ describe('commandFor', () => {
 
   it('refuses batch paths that cmd.exe would interpret', () => {
     expect(commandFor('C:\\a&b\\pi.cmd', [], win)).toHaveProperty('error');
+  });
+
+  // Like C:\\Program Files\\nodejs\\npx.cmd with a local skill source that has a space.
+  it('passes arguments through when both the command and an argument have spaces', async () => {
+    const dir = bin();
+    await fakeCommand(dir, 'echo-args', 'console.log(JSON.stringify(process.argv.slice(2)));');
+    const path = await findExecutable('echo-args', platformWith(dir));
+    const args = ['add', './내 skills/a b', '--yes'];
+    const command = commandFor(path ?? '', args);
+    if ('error' in command) throw new Error(command.error);
+    const result = await runProcess(command.file, command.args);
+    expect(result, result.stderr).toMatchObject({ code: 0 });
+    expect(JSON.parse(result.stdout)).toEqual(args);
   });
 });
 

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyPlan } from '../src/apply/apply.js';
 import {
   BUILTIN_PRESET,
@@ -354,6 +354,21 @@ describe('fetching remote repositories', () => {
     ).rejects.toThrow('파일이 너무 많습니다');
     const after = readdirSync(tmpdir()).filter((name) => name.startsWith('ahi-preset-'));
     expect(after.sort()).toEqual(before.sort());
+  });
+
+  it('keeps file contents as committed whatever core.autocrlf says', async () => {
+    const repo = gitRepo(TEAM_A);
+    const config = join(repo.dir, '.git', 'autocrlf.gitconfig');
+    writeFileSync(config, '[core]\n\tautocrlf = true\n');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', config);
+    const fetched = await fetchGitRepository(repo.url, undefined, { allowFileUrls: true });
+    try {
+      const script = 'presets/basic/scripts/task-helper.mjs';
+      expect(readFileSync(join(fetched.dir, script), 'utf8')).not.toContain('\r');
+    } finally {
+      vi.unstubAllEnvs();
+      await fetched.cleanup();
+    }
   });
 
   it.runIf(process.platform !== 'win32')('checks out links as plain files', async () => {

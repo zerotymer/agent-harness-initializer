@@ -1,17 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import {
-  chmod,
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { render } from 'ink-testing-library';
@@ -22,8 +12,8 @@ import type { Services } from '../src/app/services.js';
 import { fetchGitRepository } from '../src/collect/preset/source.js';
 import { readProjectState } from '../src/collect/project-state.js';
 import type { AgentId, Detection, InstallResult } from '../src/external/agents.js';
-import type { Platform } from '../src/external/process.js';
 import { PLAN_FILE } from '../src/plan/stored-plan.js';
+import { fakeCommand, platformWith } from './fake-command.js';
 
 const TEAM_A = join(import.meta.dirname, '../examples/presets-team-a');
 
@@ -316,7 +306,7 @@ describe('agent install and cancel (SPEC §11-9, 13)', () => {
 });
 
 /** A stand-in for `npx skills add`: installs `ok/*` sources, fails `net/*` like a network error. */
-const FAKE_NPX = `#!/usr/bin/env node
+const FAKE_NPX = `
 const { writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 const source = args[3];
@@ -330,10 +320,9 @@ describe('skills failure and retry (SPEC §11-6, 9)', () => {
   it('reports a failed skill apart from local items and retries only it', async () => {
     const bin = join(dir, 'bin');
     await mkdir(bin);
-    await writeFile(join(bin, 'npx'), FAKE_NPX);
-    await chmod(join(bin, 'npx'), 0o755);
-    vi.stubEnv('PATH', `${bin}:${process.env.PATH ?? ''}`);
-    const platform: Platform = { os: 'linux', env: { PATH: bin } };
+    await fakeCommand(bin, 'npx', FAKE_NPX);
+    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`);
+    const platform = platformWith(bin);
 
     // A local preset repository with two skills and a Claude hook.
     const repo = join(dir, 'presets');
@@ -424,7 +413,7 @@ describe('skills failure and retry (SPEC §11-6, 9)', () => {
     // Rerun: only the failed skill is retried.
     const state = await readProjectState(root);
     expect(state.kind).toBe('interrupted');
-    await writeFile(join(bin, 'npx'), FAKE_NPX.replace("source.startsWith('net/')", 'false'));
+    await fakeCommand(bin, 'npx', FAKE_NPX.replace("source.startsWith('net/')", 'false'));
     const again = render(<App cwd={root} services={services} skillOptions={{ platform }} />);
     const frame = await until(again, '이전 적용이 끝나지 않았습니다');
     expect(frame).toContain('재시도할 로컬 항목 0개');
