@@ -2,7 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { useState } from 'react';
 import type { ProjectState } from '../../collect/project-state.js';
 import { RESTART_COMMAND } from '../../external/agents.js';
-import { PLAN_FILE, unfinishedItems } from '../../plan/stored-plan.js';
+import { PLAN_FILE } from '../../plan/stored-plan.js';
 import { Help, Pointer, moveCursor } from '../ui.js';
 
 const FILE_LABELS = {
@@ -161,7 +161,7 @@ export function InterruptedScreen(props: {
       </Text>
       <Text dimColor>
         저장된 계획 {PLAN_FILE}에서 완료하지 않은 항목만 다시 시도합니다. 완료한{' '}
-        {String(plan.items.length - unfinishedItems(plan).length)}개 항목은 그대로 둡니다.
+        {String(plan.items.length - check.retry.length)}개 항목은 그대로 둡니다.
       </Text>
       <Box flexDirection="column" marginTop={1}>
         <Text bold>재시도할 로컬 항목 {String(check.retry.length)}개</Text>
@@ -172,6 +172,16 @@ export function InterruptedScreen(props: {
           </Text>
         ))}
       </Box>
+      {check.alreadyApplied.length === 0 ? null : (
+        <Box flexDirection="column" marginTop={1}>
+          <Text>중단 직전에 이미 적용된 항목 (다시 쓰지 않고 완료로 기록):</Text>
+          {check.alreadyApplied.map((item) => (
+            <Text key={item.id}>
+              - {item.path} ({item.id})
+            </Text>
+          ))}
+        </Box>
+      )}
       {pendingExternal.length === 0 ? null : (
         <Box flexDirection="column" marginTop={1}>
           <Text bold>남은 외부 설치</Text>

@@ -175,9 +175,9 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 
 재실행 판정은 저장값이 아니라 실행할 때 읽은 파일로 한다(지시서 0011): `.harness/plan.json`에 미완료 항목이 있으면 중단 상태, 아니면 `harness.json`이 있으면 초기화 완료(clone 직후처럼 `.harness/`가 없어도 같음), 둘 다 없으면 미초기화다. 읽을 수 없는 설정·계획 파일은 추측하지 않고 오류로 표시한다. 완료 상태의 검증은 lock의 `files`·`generated`·`blocks`를 현재 파일과 비교해 수정됨·없음을 충돌로 보고하며 아무것도 쓰지 않는다. DB는 공유되지 않으므로 없으면 안내만 한다. agent 설정 파일(`json-merge`로 병합한 hook·권한)은 사용자가 편집하는 파일이라 비교하지 않는다.
 
-`.harness/plan.json`(`schemaVersion` 1)은 적용 전에 저장하는 검토된 계획이다. 항목별 `id`·`kind`·`path`·`action`·`baseline`·`next`(쓸 내용)·`resolution`·`outcome`(`pending`·`done`·`skipped`·`failed`)·`error`와 완료 시 추가할 이력, 외부 설치(skills) 항목별 `request`·`status`(`pending`·`running`·`installed`·`failed`·`cancelled`·`skipped`)를 담고 항목마다 갱신한다. 재시도는 미완료 항목만 저장된 내용으로 다시 적용하며 각 항목의 baseline 해시가 현재 파일과 같아야 쓴다. 다르면 실패로 남기고 미리 표시한다. 완료 후 바뀐 파일도 표시만 한다. 외부 설치는 로컬 항목이 모두 끝난 뒤 실행하고, 실행 직전 `running`으로 기록한다. 다음 실행에서 `running`이 남아 있으면 결과 불명확으로 보고 사용자가 설치됨·재시도·포기를 정하기 전에는 재시도하지 않는다. 재시도는 새 apply ID로 백업해 첫 실행의 원본 백업을 보존한다.
+`.harness/plan.json`(`schemaVersion` 1)은 적용 전에 저장하는 검토된 계획이다. 항목별 `id`·`kind`·`path`·`action`·`baseline`·`next`(쓸 내용)·`resolution`·`outcome`(`pending`·`done`·`skipped`·`failed`)·`error`와 완료 시 추가할 이력, 외부 설치(skills) 항목별 `request`·`status`(`pending`·`running`·`installed`·`failed`·`cancelled`·`skipped`)를 담고 항목마다 갱신한다. 재시도는 미완료 항목만 저장된 내용으로 다시 적용하며 각 항목의 baseline 해시가 현재 파일과 같아야 쓴다. 다르면 실패로 남기고 미리 표시한다. 단, 현재 파일이 그 항목의 `next`와 같으면(강제 종료로 결과를 저장하지 못한 경우, DB는 호환되는 파일이 있으면) 다시 쓰지 않고 `done`으로 기록한다. 이력은 `done`·`installed` 저장 직전에 추가하고, 같은 계획이 이미 남긴 줄은 반복하지 않는다. 완료 후 바뀐 파일도 표시만 한다. 외부 설치는 로컬 항목이 모두 끝난 뒤 실행하고, 실행 직전 `running`으로 기록한다. 다음 실행에서 `running`이 남아 있으면 결과 불명확으로 보고 사용자가 설치됨·재시도·포기를 정하기 전에는 재시도하지 않는다. 재시도는 새 apply ID로 백업해 첫 실행의 원본 백업을 보존한다.
 
-중단·부분 실패 상태는 `.harness/plan.json`의 동일 계획에서 미완료 항목만 명시적으로 재시도한다. 재시도 중 경로·agent·preset·설치 선택을 바꿀 수 없다. 성공한 항목은 재실행하지 않으며 완료된 초기화를 다시 적용하는 기능으로 사용하지 않는다. 이 방식의 검증은 [BACKLOG.md](BACKLOG.md) B-004에서 다룬다.
+중단·부분 실패 상태는 `.harness/plan.json`의 동일 계획에서 미완료 항목만 명시적으로 재시도한다. 재시도 중 경로·agent·preset·설치 선택을 바꿀 수 없다. 성공한 항목은 재실행하지 않으며 완료된 초기화를 다시 적용하는 기능으로 사용하지 않는다. 이 방식의 검증 결과와 남은 제약은 [BACKLOG.md](BACKLOG.md) B-004에 있다.
 
 ## 8. 검증 기준
 

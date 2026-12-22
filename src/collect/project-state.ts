@@ -9,6 +9,7 @@ import {
   type StoredPlan,
   isComplete,
   parseStoredPlan,
+  settleApplied,
   unfinishedItems,
   unknownExternal,
 } from '../plan/stored-plan.js';
@@ -196,13 +197,16 @@ export interface StoredPlanCheck {
     readonly path: string;
     readonly ready: boolean;
   }[];
+  /** Written by a run that was killed before saving them; a retry only records them. */
+  readonly alreadyApplied: readonly { readonly id: string; readonly path: string }[];
   /** Finished items whose file has changed since; they are not run again. */
   readonly changedSinceDone: readonly { readonly id: string; readonly path: string }[];
   /** External installs whose result is unknown and must be confirmed first. */
   readonly unknownExternal: readonly string[];
 }
 
-export async function checkStoredPlan(root: string, plan: StoredPlan): Promise<StoredPlanCheck> {
+export async function checkStoredPlan(root: string, saved: StoredPlan): Promise<StoredPlanCheck> {
+  const { plan, applied } = await settleApplied(root, saved);
   const current = async (path: string) => {
     const target = await readTarget(root, path);
     return target.kind === 'file' ? target.hash : target.kind === 'missing' ? null : 'not-a-file';
@@ -232,5 +236,10 @@ export async function checkStoredPlan(root: string, plan: StoredPlan): Promise<S
     if ((await current(path)) !== sha256(item.next)) changedSinceDone.push({ id: item.id, path });
   }
 
-  return { retry, changedSinceDone, unknownExternal: unknownExternal(plan).map((item) => item.id) };
+  return {
+    retry,
+    alreadyApplied: applied.map(({ id, path }) => ({ id, path })),
+    changedSinceDone,
+    unknownExternal: unknownExternal(plan).map((item) => item.id),
+  };
 }

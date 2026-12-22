@@ -1,6 +1,6 @@
 import { Box, Text, useApp, useInput, useStdout } from 'ink';
 import { isAbsolute, resolve } from 'node:path';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { newApplyId } from '../apply/apply.js';
 import { resolveExternal } from '../apply/session.js';
 import { evaluateSelection } from '../collect/agent-selection.js';
@@ -14,6 +14,7 @@ import {
   AGENT_IDS,
   type AgentId,
   type Detection,
+  RESTART_COMMAND,
   manualInstall,
   manualInstallGuide,
 } from '../external/agents.js';
@@ -21,7 +22,7 @@ import type { SkillInstallOptions } from '../external/skills.js';
 import { type PermissionChoice, defaultPermissions } from '../plan/permissions.js';
 import { type ConflictResolution, type Plan, resolveConflict } from '../plan/plan.js';
 import { type RecordedSource, presetDefaults } from '../plan/preset.js';
-import type { StoredPlan } from '../plan/stored-plan.js';
+import { type StoredPlan, isComplete } from '../plan/stored-plan.js';
 import type { PathSelection } from '../plan/structure.js';
 import { type InitBuild, buildInitialization } from './initialize.js';
 import { type AgentInstallRecord, AgentInstallScreen, AgentsScreen } from './screens/agents.js';
@@ -41,6 +42,8 @@ import { EditingContext, ErrorLines, Header, Help } from './ui.js';
 
 export interface AppProps {
   readonly cwd: string;
+  /** Aborted on SIGTERM/SIGHUP: cancels, or stops before the next item and exits. */
+  readonly shutdown?: AbortSignal;
   readonly services?: Partial<Services>;
   /** Runner and platform for `npx skills` (tests use a fake). */
   readonly skillOptions?: Omit<
@@ -128,7 +131,7 @@ const usesPermissions = (agents: readonly AgentId[]) =>
  * A rerun shows the state screens instead (SPEC §5). Nothing is written
  * before the user confirms the review.
  */
-export function App({ cwd, services: overrides, skillOptions }: AppProps) {
+export function App({ cwd, shutdown, services: overrides, skillOptions }: AppProps) {
   const services: Services = useMemo(() => ({ ...defaultServices, ...overrides }), [overrides]);
   const { exit, suspendTerminal } = useApp();
   const { stdout } = useStdout();
@@ -145,6 +148,7 @@ export function App({ cwd, services: overrides, skillOptions }: AppProps) {
   const [progress, setProgress] = useState<readonly { text: string; color?: string }[]>([]);
   const [stopping, setStopping] = useState(false);
   const [editing, setEditing] = useState(0);
+  /** Set exactly while a plan is being applied. */
   const abort = useRef<AbortController | undefined>(undefined);
   const repository = useRef<FetchedRepository | undefined>(undefined);
 
@@ -222,16 +226,32 @@ export function App({ cwd, services: overrides, skillOptions }: AppProps) {
     return lines.join('\n');
   };
 
+  const interrupt = () => {
+    if (abort.current !== undefined) {
+      abort.current.abort();
+      setStopping(true);
+    } else if (step.name === 'result' || step.name === 'initialized' || step.name === 'broken') {
+      quit();
+    } else {
+      quit(cancelMessage());
+    }
+  };
+  const onShutdown = useEffectEvent(interrupt);
+  useEffect(() => {
+    if (shutdown === undefined) return;
+    const listener = () => {
+      onShutdown();
+    };
+    if (shutdown.aborted) listener();
+    shutdown.addEventListener('abort', listener);
+    return () => {
+      shutdown.removeEventListener('abort', listener);
+    };
+  }, [shutdown]);
+
   useInput((input, key) => {
     if (key.ctrl && input === 'c') {
-      if (step.name === 'applying') {
-        abort.current?.abort();
-        setStopping(true);
-      } else if (step.name === 'result' || step.name === 'initialized' || step.name === 'broken') {
-        quit();
-      } else {
-        quit(cancelMessage());
-      }
+      interrupt();
       return;
     }
     if (input === 'q' && editing === 0) {
@@ -423,8 +443,22 @@ export function App({ cwd, services: overrides, skillOptions }: AppProps) {
     setStopping(false);
     return controller.signal;
   };
+  /** Shows the result, or leaves when the process was told to stop. */
+  const finish = (result: Extract<Step, { name: 'result' }>) => {
+    abort.current = undefined;
+    setStep(result);
+    if (shutdown?.aborted !== true) return;
+    const complete =
+      result.error === undefined && result.stored !== undefined && isComplete(result.stored);
+    quit(
+      complete
+        ? '초기 설정을 마쳤습니다.'
+        : `적용을 중단했습니다. 같은 폴더에서 ${RESTART_COMMAND}를 다시 실행하면 미완료 항목만 재시도합니다.`,
+    );
+  };
 
   const apply = async (build: InitBuild, plan: Plan) => {
+    const signal = newSignal();
     setStep({ name: 'applying' });
     setProgress([]);
     let stored: StoredPlan | undefined;
@@ -435,32 +469,33 @@ export function App({ cwd, services: overrides, skillOptions }: AppProps) {
         history: build.history,
         skills: build.skillRequests,
       });
-      const result = await services.runSession(cwd, stored, sessionOptions(newSignal()));
+      const result = await services.runSession(cwd, stored, sessionOptions(signal));
       const git = await services
         .inspectGit(cwd, choices.selection)
         .catch((error: unknown): GitReport => ({
           status: 'unavailable',
           reason: errorText(error).join(' '),
         }));
-      setStep({
+      finish({
         name: 'result',
         stored: result.stored,
         git,
         references: choices.selection.references,
       });
     } catch (error) {
-      setStep({ name: 'result', stored, error: errorText(error).join(' '), git: undefined });
+      finish({ name: 'result', stored, error: errorText(error).join(' '), git: undefined });
     }
   };
 
   const retry = async (plan: StoredPlan) => {
+    const signal = newSignal();
     setStep({ name: 'applying' });
     setProgress([]);
     try {
-      const result = await services.runSession(cwd, plan, sessionOptions(newSignal()));
-      setStep({ name: 'result', stored: result.stored, git: undefined });
+      const result = await services.runSession(cwd, plan, sessionOptions(signal));
+      finish({ name: 'result', stored: result.stored, git: undefined });
     } catch (error) {
-      setStep({ name: 'result', stored: plan, error: errorText(error).join(' '), git: undefined });
+      finish({ name: 'result', stored: plan, error: errorText(error).join(' '), git: undefined });
     }
   };
 
