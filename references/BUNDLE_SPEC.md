@@ -124,7 +124,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 ## 6. 가져오기와 적용
 
 1. 첫 화면에서 agent를 선택하고 설치 확인을 마친다. agent 선택은 필수가 아니다. 설치된 agent가 하나 이상이면 미설치 선택 agent를 설치한 뒤, Git 저장소 HTTPS URL과 선택적 ref, 또는 로컬 저장소 디렉터리를 지정한다. agent를 선택하지 않았거나 설치된 agent가 없으면 이 단계 이후는 경로 선택만 가능하다. 단축 `owner/repo` 표기는 후속 기능이다.
-2. 원격 소스는 ref를 commit으로 해석하여 임시 경로로 가져온다. 생략 시 기본 브랜치의 commit을 사용한다. 저장소 hooks·submodule·LFS 처리·빌드 스크립트를 실행하지 않는다. private 저장소 인증은 v1 필수 범위가 아니다.
+2. 원격 소스는 ref를 commit으로 해석하여 임시 경로로 가져온다. 생략 시 기본 브랜치의 commit을 사용한다. 사용자의 Git 줄바꿈 변환 설정(`core.autocrlf`)은 적용하지 않아 파일 내용과 해시가 OS마다 같다. 저장소 hooks·submodule·LFS 처리·빌드 스크립트를 실행하지 않는다. private 저장소 인증은 v1 필수 범위가 아니다.
 3. 카탈로그와 manifest를 검증하고 preset 설명·지원 기능·파일 미리보기를 보여준다. 원격 소스 접근 실패 시 로컬 소스를 선택할 수 있게 한다.
 4. 사용자가 preset을 선택하고 경로·skills·hooks를 조정한다. 외부 skills 설치의 네트워크 요구사항도 표시한다.
 5. 최종 계획과 충돌을 보여주고 적용한다. 기본 구조, agent 안내 파일, README를 생성하고 `.gitignore`가 없으면 만들고 있으면 관리 블록을 추가·갱신한다. 이후 선택한 skills 설치를 외부 CLI에 위임한다.

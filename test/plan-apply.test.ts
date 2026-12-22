@@ -204,7 +204,10 @@ describe('applyPlan', () => {
     });
     expect(readFileSync(join(root, 'run.sh'), 'utf8')).toBe('new');
     expect(readFileSync(join(root, '.harness/backups/test-apply/run.sh'), 'utf8')).toBe('old');
-    expect(statSync(join(root, 'run.sh')).mode & 0o777).toBe(0o755);
+    // Windows keeps no executable bit.
+    if (process.platform !== 'win32') {
+      expect(statSync(join(root, 'run.sh')).mode & 0o777).toBe(0o755);
+    }
   });
 
   it('leaves a skipped conflict untouched', async () => {

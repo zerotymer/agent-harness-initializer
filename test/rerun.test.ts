@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_FILE } from '../src/apply/history.js';
 import {
@@ -25,6 +25,7 @@ import {
 } from '../src/plan/preset.js';
 import { PLAN_FILE, type StoredPlan, parseStoredPlan } from '../src/plan/stored-plan.js';
 import { structureSpecs } from '../src/plan/structure.js';
+import { fakeCommand, platformWith } from './fake-command.js';
 
 const TEAM_A = join(import.meta.dirname, '../examples/presets-team-a');
 
@@ -80,7 +81,7 @@ async function snapshot(base = root): Promise<Record<string, string>> {
       else {
         const data = await readFile(path);
         const mtime = (await stat(path)).mtimeMs;
-        result[relative(base, path)] =
+        result[relative(base, path).split(sep).join('/')] =
           `${createHash('sha256').update(data).digest('hex')}@${String(mtime)}`;
       }
     }
@@ -180,44 +181,50 @@ describe('project state', () => {
 });
 
 describe('retry from the stored plan (SPEC §11-9)', () => {
-  it('stops at a failure, then retries only the unfinished items', async () => {
-    const { specs } = await fullSpecs();
-    const plan = await planChanges(root, specs);
-    const stored = await startSession(plan, { applyId: 'first' });
+  // Windows has no directory modes to make a write fail; interrupt.test.tsx (3) covers it there.
+  it.skipIf(process.platform === 'win32')(
+    'stops at a failure, then retries only the unfinished items',
+    async () => {
+      const { specs } = await fullSpecs();
+      const plan = await planChanges(root, specs);
+      const stored = await startSession(plan, { applyId: 'first' });
 
-    // Make one write fail midway: a read-only directory under the project.
-    await mkdir(join(root, '.codex/rules'), { recursive: true });
-    await chmod(join(root, '.codex/rules'), 0o500);
-    const first = await runSession(root, stored);
-    expect(first.complete).toBe(false);
-    const failed = first.stored.items.filter((item) => item.outcome === 'failed');
-    expect(failed).toHaveLength(1);
-    const doneFirst = first.stored.items.filter((item) => item.outcome === 'done').map((i) => i.id);
-    expect(doneFirst.length).toBeGreaterThan(0);
+      // Make one write fail midway: a read-only directory under the project.
+      await mkdir(join(root, '.codex/rules'), { recursive: true });
+      await chmod(join(root, '.codex/rules'), 0o500);
+      const first = await runSession(root, stored);
+      expect(first.complete).toBe(false);
+      const failed = first.stored.items.filter((item) => item.outcome === 'failed');
+      expect(failed).toHaveLength(1);
+      const doneFirst = first.stored.items
+        .filter((item) => item.outcome === 'done')
+        .map((i) => i.id);
+      expect(doneFirst.length).toBeGreaterThan(0);
 
-    const state = await readProjectState(root);
-    expect(state.kind).toBe('interrupted');
-    if (state.kind !== 'interrupted') return;
-    expect(state.check.retry.every((item) => item.ready)).toBe(true);
-    expect(state.check.changedSinceDone).toEqual([]);
+      const state = await readProjectState(root);
+      expect(state.kind).toBe('interrupted');
+      if (state.kind !== 'interrupted') return;
+      expect(state.check.retry.every((item) => item.ready)).toBe(true);
+      expect(state.check.changedSinceDone).toEqual([]);
 
-    // Done items are not run again: their files keep their mtime.
-    const doneFiles = first.stored.items
-      .filter((item) => item.outcome === 'done' && item.kind === 'file')
-      .map((item) => item.path);
-    const before = await snapshot();
-    await chmod(join(root, '.codex/rules'), 0o700);
-    const retried: string[] = [];
-    const second = await runSession(root, state.plan, {
-      onItem: (result) => retried.push(result.id),
-    });
-    expect(second.complete).toBe(true);
-    expect(retried.some((id) => doneFirst.includes(id))).toBe(false);
-    const after = await snapshot();
-    for (const path of doneFiles) expect(after[path], path).toBe(before[path]);
+      // Done items are not run again: their files keep their mtime.
+      const doneFiles = first.stored.items
+        .filter((item) => item.outcome === 'done' && item.kind === 'file')
+        .map((item) => item.path);
+      const before = await snapshot();
+      await chmod(join(root, '.codex/rules'), 0o700);
+      const retried: string[] = [];
+      const second = await runSession(root, state.plan, {
+        onItem: (result) => retried.push(result.id),
+      });
+      expect(second.complete).toBe(true);
+      expect(retried.some((id) => doneFirst.includes(id))).toBe(false);
+      const after = await snapshot();
+      for (const path of doneFiles) expect(after[path], path).toBe(before[path]);
 
-    expect((await readProjectState(root)).kind).toBe('initialized');
-  });
+      expect((await readProjectState(root)).kind).toBe('initialized');
+    },
+  );
 
   it('keeps an unfinished item when its file changed after the plan, and shows why', async () => {
     const { specs } = await fullSpecs();
@@ -281,17 +288,17 @@ describe('external installs in the stored plan', () => {
     const bin = join(dir, 'bin');
     await mkdir(bin);
     // A stand-in npx: "fail/repo" fails, anything else installs its --skill names.
-    await writeFile(
-      join(bin, 'npx'),
-      `#!/usr/bin/env node
+    fakeCommand(
+      bin,
+      'npx',
+      `
 const args = process.argv.slice(2);
 const names = args.flatMap((a, i) => (a === '--skill' ? [args[i + 1]] : []));
 if (args[3] === 'fail/repo') { console.error('boom'); process.exit(1); }
 console.log(JSON.stringify(names.map((name) => ({ name, status: 'installed', agents: ['Claude Code'] }))));
 `,
     );
-    await chmod(join(bin, 'npx'), 0o755);
-    platform = { os: 'linux', env: { PATH: bin } };
+    platform = platformWith(bin);
   });
 
   const request = (id: string, source: string) => ({

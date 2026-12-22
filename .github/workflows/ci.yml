@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    # Pushes already cover branches of this repository; pull_request is for forks.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+
+  test:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['24']
+        include:
+          # The lowest version in package.json's engines, and the next major.
+          - { os: ubuntu-latest, node: '24.15.0' }
+          - { os: ubuntu-latest, node: '26' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Run the packed CLI through npx
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          mkdir '패키지 확인' && cd '패키지 확인'
+          code=0
+          npx --yes --package ../agent-harness-initializer-*.tgz agent-harness-initializer \
+            </dev/null >../out.txt 2>&1 || code=$?
+          cat ../out.txt
+          # Without a terminal it explains, exits 1 and writes nothing (SPEC §10).
+          test "$code" -eq 1
+          grep -q '대화형 터미널' ../out.txt
+          test -z "$(ls -A)"
