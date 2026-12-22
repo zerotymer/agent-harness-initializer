@@ -1,5 +1,4 @@
-# Stages a release on npm when a v* tag is pushed (references/RELEASING.md).
-# npm's trusted publisher is bound to this file name: do not rename it.
+# Publishes a GitHub release with the package when a v* tag is pushed (references/RELEASING.md).
 name: Release
 
 on:
@@ -37,26 +36,54 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+      - run: npm pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: agent-harness-initializer-*.tgz
+          if-no-files-found: error
 
-  publish:
+  release:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
-      id-token: write # npm trusted publishing (OIDC); no token is stored.
+      contents: write # Only this job, which runs no repository or dependency code before releasing.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" agent-harness-initializer-*.tgz \
+            --verify-tag --generate-notes "${prerelease[@]}"
+
+  verify:
+    needs: release
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
-      - name: Stage on npm (a maintainer approves it with 2FA)
+      - name: Run the released package the way users do
+        shell: bash
         run: |
-          case "$GITHUB_REF_NAME" in
-            *-*) tag=next ;;
-            *) tag=latest ;;
-          esac
-          npm stage publish --tag "$tag"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/agent-harness-initializer-${GITHUB_REF_NAME#v}.tgz"
+          code=0
+          npx --yes "$url" </dev/null >"$RUNNER_TEMP/out.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/out.txt"
+          # Without a terminal it explains and exits 1; the text shows it really started.
+          test "$code" -eq 1
+          grep -q '대화형 터미널' "$RUNNER_TEMP/out.txt"

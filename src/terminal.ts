@@ -1,3 +1,5 @@
+import { RUN_COMMAND } from './version.js';
+
 export interface TtyLike {
   readonly isTTY?: boolean;
 }
@@ -18,6 +20,6 @@ export function checkInteractive(stdin: TtyLike, stdout: TtyLike): InteractiveCh
     message:
       'agent-harness-initializer는 대화형 터미널(TTY)에서만 실행됩니다.\n' +
       '입력이나 출력이 파이프·파일로 연결되어 있어 아무것도 변경하지 않고 종료합니다.\n' +
-      '터미널에서 직접 `npx agent-harness-initializer`를 실행하세요.\n',
+      `터미널에서 직접 아래 명령을 실행하세요.\n${RUN_COMMAND}\n`,
   };
 }

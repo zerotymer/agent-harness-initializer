@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { RUN_COMMAND } from '../src/version.js';
 
 const cli = resolve('dist/cli.js');
 const dirs: string[] = [];
@@ -20,6 +21,13 @@ describe('cli in a non-interactive terminal', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('대화형 터미널');
+    expect(result.stderr).toContain(RUN_COMMAND);
     expect(readdirSync(cwd)).toEqual([]);
+  });
+});
+
+describe('README', () => {
+  it('shows the command for the current version', () => {
+    expect(readFileSync('README.md', 'utf8')).toContain(`\n${RUN_COMMAND}\n`);
   });
 });

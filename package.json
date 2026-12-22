@@ -1,6 +1,7 @@
 {
   "name": "agent-harness-initializer",
   "version": "0.1.0",
+  "private": true,
   "description": "TUI that sets up an agent harness (instructions, Git rules, agent guidance, skills and hooks) in a project.",
   "keywords": [
     "agent",
@@ -19,9 +20,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zerotymer/agent-harness-initializer.git"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "type": "module",
   "bin": {

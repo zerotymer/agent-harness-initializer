@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-`agent-harness-initializer` is a TypeScript/Ink TUI, run with `npx agent-harness-initializer`, that sets up an agent harness in a target project. The product requirements live in `references/SPEC.md` (with `BUNDLE_SPEC.md` and `BACKLOG.md`); implementation is split into the instructions under `instructions/`. Tech decisions are in SPEC §10: Node `>=24.15`, Ink 8 + React 19, TypeScript 6.0 strict ESM (typescript-eslint does not support TS `>=6.1` yet), Vitest, ESLint, Prettier.
+`agent-harness-initializer` is a TypeScript/Ink TUI, run with `npx <release tarball URL>` (`RUN_COMMAND` in `src/version.ts`), that sets up an agent harness in a target project. The product requirements live in `references/SPEC.md` (with `BUNDLE_SPEC.md` and `BACKLOG.md`); implementation is split into the instructions under `instructions/`. Tech decisions are in SPEC §10: Node `>=24.15`, Ink 8 + React 19, TypeScript 6.0 strict ESM (typescript-eslint does not support TS `>=6.1` yet), Vitest, ESLint, Prettier.
 
 ## Commands
 
@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`.
 - `npm test`: Vitest. Its global setup builds first, because `test/cli.test.ts` runs `dist/cli.js`. Single file: `npx vitest run test/cli.test.ts`; single test: add `-t "<name>"`.
 - CI (`.github/workflows/ci.yml`) runs on every push: tests on Linux, macOS and Windows, static checks, and the packed CLI through `npx`. In tests, make fake commands with `test/fake-command.ts` so they also start on Windows.
-- Releases: pushing a `v*` tag stages the package on npm through `.github/workflows/release.yml`; steps in `references/RELEASING.md`.
+- Releases: pushing a `v*` tag creates a GitHub release with the package through `.github/workflows/release.yml`; it is not on npm. Steps in `references/RELEASING.md`.
 - Try the packaged CLI: `npm pack`, then in an empty directory `npx --yes --package <path>/agent-harness-initializer-<version>.tgz agent-harness-initializer`. It needs a real TTY; without one it prints guidance, exits 1 and writes nothing.
 
 ## Architecture

@@ -9,8 +9,10 @@
 설정할 프로젝트 폴더에서 실행합니다. 설치는 필요 없습니다.
 
 ```sh
-npx agent-harness-initializer
+npx https://github.com/zerotymer/agent-harness-initializer/releases/download/v0.1.0/agent-harness-initializer-0.1.0.tgz
 ```
+
+새 버전은 [Releases](https://github.com/zerotymer/agent-harness-initializer/releases)에서 확인하고 주소의 버전 두 곳을 바꿔 실행합니다. npm 레지스트리에는 등록하지 않았으므로 `npx agent-harness-initializer`로는 실행하지 마세요.
 
 - Node.js 24.15 이상이 필요합니다. Linux, macOS, Windows를 지원합니다.
 - 대화형 터미널에서만 동작합니다. 그 외 환경에서는 안내만 출력하고 아무것도 바꾸지 않습니다.
