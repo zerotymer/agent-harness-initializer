@@ -136,8 +136,9 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 
 - 원격 가져오기 제한: git 명령마다 60초, 파일 2,000개, 전체 20MB. manifest·카탈로그 JSON은 1MB, manifest가 참조하는 파일은 각 1MB까지.
 - 가져오기: `https://` URL만 허용하고 URL에 사용자 이름·토큰·`?`·`#`을 넣을 수 없다. ref는 `git ls-remote`로 commit을 해석하고(태그는 peel), 해당 commit만 `--depth=1`로 가져온다. 템플릿 없는 `git init`, 빈 `core.hooksPath`, `core.symlinks=false`(링크는 일반 파일로), LFS 필터 비활성, submodule 미사용, 인증 프롬프트 비활성.
-- 내장 기본 preset `default`: 기본 경로 네 개, DB 끔, skills·hooks·files·guidance 없음.
-- preset guidance는 해당 agent 안내 파일의 `preset-<id>` 관리 블록에 들어가며, 선택한 agent의 항목만 적용한다.
+- 내장 기본값 `default`: 기본 경로 네 개, DB 끔, skills·hooks·files·guidance 없음.
+- 기본 preset(지시서 0017): 이 저장소의 `harness-registry.json`과 `presets/`를 배포 패키지에 포함해 네트워크 없이 읽는다. 공유 설정의 `source`는 내장 기본값과 같은 `{"type":"builtin"}`이며 `preset`의 ID·버전·해시로 구분한다.
+- preset guidance는 해당 agent 안내 파일의 `preset-<id>` 관리 블록에 들어가며, 선택한 agent의 항목만 적용한다. 같은 안내 파일을 쓰는 agent들의 항목이 같은 `source`를 가리키면 첫 항목만 넣는다.
 - hook 어댑터(2026-12-03 공식 문서 확인, [SPEC.md](SPEC.md) §13):
 
   | agent | 설정 파일 | 스크립트 위치 | 등록 형식 |

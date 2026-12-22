@@ -25,7 +25,7 @@ Modules in `src/` follow SPEC §10's separation, and only `apply` may write proj
 - `external/`: agent install, `npx skills` and hook registration through agent adapters, with argument arrays, never shell strings.
 - `app/`: Ink screens. `cli.tsx` refuses to render without a TTY (`terminal.ts`) and relies on Ink to restore the terminal on exit.
 
-Presets (BUNDLE_SPEC) are loaded in `collect/preset/` (JSON Schema via ajv, git fetch without running repository code) and turned into specs by `plan/preset.ts`. `examples/presets-team-a` and `presets-team-b` are two example preset repositories that the tests use as local sources and as git remotes.
+Presets (BUNDLE_SPEC) are loaded in `collect/preset/` (JSON Schema via ajv, git fetch without running repository code) and turned into specs by `plan/preset.ts`. `examples/presets-team-a` and `presets-team-b` are two example preset repositories that the tests use as local sources and as git remotes. The default presets (`basic`, `research`; instruction 0017) are this repository's own `harness-registry.json` and `presets/`, shipped in the package and read from `BUNDLED_PRESETS_DIR`. Do not use `{{paths.*}}` of optional paths there: turning the path off would block the plan. The hook script is kept in both presets and must stay identical.
 
 Skills are installed by `external/skills.ts` through `npx skills`, pinned to the version whose contract was checked (`SKILLS_CLI`, SPEC §13). Installed skills are appended to `.harness/history.jsonl` by `apply/history.ts`.
 

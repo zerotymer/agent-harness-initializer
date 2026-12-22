@@ -38,6 +38,7 @@ import { ReviewScreen } from './screens/review.js';
 import { PresetListScreen, SourceScreen } from './screens/source.js';
 import { BrokenScreen, InitializedScreen, InterruptedScreen } from './screens/state.js';
 import { type Services, defaultServices } from './services.js';
+import { BUNDLED_PRESETS_DIR } from '../version.js';
 import { EditingContext, ErrorLines, Header, Help } from './ui.js';
 
 export interface AppProps {
@@ -503,7 +504,7 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
 
   const sourceLabel =
     step.name === 'initialized'
-      ? recordedLabel(step.state.config.source)
+      ? recordedLabel(step.state.config)
       : savedPlan !== undefined
         ? savedPlan
         : step.name === 'agents' ||
@@ -601,6 +602,10 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
         <SourceScreen
           onBuiltin={() => {
             choosePreset(BUILTIN_PRESET, { type: 'builtin' }, '내장 기본값');
+          }}
+          onBundled={() => {
+            pendingSource.current = { source: { type: 'builtin' }, label: '기본 preset' };
+            return openRepository(BUNDLED_PRESETS_DIR);
           }}
           onLocal={(dir) => {
             const absolute = isAbsolute(dir) ? dir : resolve(cwd, dir);
@@ -812,11 +817,12 @@ function PlanError(props: { readonly errors: readonly string[]; readonly onBack:
   );
 }
 
-function recordedLabel(source: unknown): string {
+function recordedLabel(config: { readonly source?: unknown; readonly preset?: unknown }): string {
+  const { source, preset } = config;
   if (typeof source !== 'object' || source === null) return '알 수 없음';
   const value = source as Record<string, unknown>;
   if (value.type === 'git')
     return `Git ${String(value.url)}${typeof value.ref === 'string' ? `#${value.ref}` : ''}`;
   if (value.type === 'local') return '로컬 묶음';
-  return '내장 기본값';
+  return preset === BUILTIN_PRESET.manifest.id ? '내장 기본값' : '기본 preset';
 }

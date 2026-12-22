@@ -25,7 +25,7 @@ npx https://github.com/zerotymer/agent-harness-initializer/releases/download/v0.
 | 단계      | 내용                                                                        |
 | --------- | --------------------------------------------------------------------------- |
 | agent     | Claude, Antigravity(Gemini), Codex, Pi 중 선택하고 설치 여부를 확인         |
-| 설정 출처 | 내장 기본값, 로컬 폴더 또는 Git 저장소의 preset                             |
+| 설정 출처 | 기본 preset, 내장 기본값, 로컬 폴더 또는 Git 저장소의 preset                |
 | 경로·DB   | 지시서, 참고 문서, 산출물, 스크립트 폴더와 작업 상태용 SQLite DB            |
 | skills    | preset이 제안하는 skill을 `npx skills`로 설치                               |
 | hooks     | agent 설정 파일에 hook 등록 (Claude, Codex, Antigravity)                    |
@@ -42,6 +42,17 @@ npx https://github.com/zerotymer/agent-harness-initializer/releases/download/v0.
 - 설정을 마친 프로젝트에서 다시 실행하면 읽기 전용으로 상태만 확인합니다. 설정 변경은 아직 지원하지 않습니다.
 
 ## preset
+
+도구에 기본 preset 두 개가 들어 있습니다. 네트워크 없이 쓸 수 있습니다.
+
+| preset     | 용도                           | 경로                               | DB   | 스크립트                   |
+| ---------- | ------------------------------ | ---------------------------------- | ---- | -------------------------- |
+| `basic`    | 지시서 중심의 개발             | 지시서, 참고 문서, 산출물, 스크립트 | 사용 | `complete-instruction.mjs` |
+| `research` | 참고 문서와 산출물 중심의 조사 | 지시서, 참고 문서, 산출물          | 없음 | 없음                       |
+
+- 권한 규칙은 켜져 있습니다. Git 조회는 허용하고, commit·push 등은 확인하며, 강제 push·재귀 삭제 명령은 거부합니다. 명령의 앞부분만 비교하므로 모든 우회를 막지는 못합니다.
+- 세션을 시작할 때 진행 중인 지시서를 알려 주는 hook(Claude, Codex)과 `find-skills` skill은 꺼져 있습니다. 필요하면 화면에서 켭니다.
+- `node .scripts/complete-instruction.mjs 0001`은 지시서 `0001`을 완료 폴더로 옮기고 완료 기록을 남깁니다.
 
 여러 프로젝트에 같은 구성을 쓰려면 preset 저장소를 만듭니다. 형식은 [BUNDLE_SPEC](https://github.com/zerotymer/agent-harness-initializer/blob/main/references/BUNDLE_SPEC.md)에 있고, [examples](https://github.com/zerotymer/agent-harness-initializer/tree/main/examples)에 예제가 두 개 있습니다. 저장소를 가져올 때 그 안의 코드를 실행하지 않습니다. hook 스크립트는 설치 후 agent가 실행하므로, 적용 전에 검토 화면에서 내용을 확인하세요.
 

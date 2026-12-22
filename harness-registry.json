@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "basic",
+      "name": "Basic",
+      "description": "지시서 중심의 개발용 구성. 네 경로와 DB, 지시서 완료 스크립트, Git 권한 규칙",
+      "manifest": "presets/basic/harness-preset.json"
+    },
+    {
+      "id": "research",
+      "name": "Research",
+      "description": "참고 문서와 산출물 중심의 조사용 구성. 스크립트 경로와 DB 없음, Git 권한 규칙",
+      "manifest": "presets/research/harness-preset.json"
+    }
+  ]
+}

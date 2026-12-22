@@ -172,7 +172,7 @@ describe('full flow with a local preset (SPEC §3, §11-1, 2, 10, 15)', () => {
     // Claude (row 1) and Codex (row 3).
     await keys(app, SPACE, DOWN, DOWN, SPACE, ENTER);
     await until(app, '초기 설정 출처를 선택하세요');
-    await keys(app, DOWN, ENTER);
+    await keys(app, DOWN, DOWN, ENTER);
     await until(app, 'preset 저장소 폴더');
     await type(app, TEAM_A);
     await keys(app, ENTER);
@@ -235,6 +235,53 @@ describe('full flow with a local preset (SPEC §3, §11-1, 2, 10, 15)', () => {
     await keys(again, ENTER);
     again.unmount();
     expect(await snapshot()).toEqual(before);
+  });
+});
+
+describe('default presets shipped with the tool (instruction 0017)', () => {
+  it('applies basic offline with every agent and no optional paths', async () => {
+    const services: Partial<Services> = {
+      ...fakeAgents(['claude', 'antigravity', 'codex', 'pi']),
+      fetchGitRepository: () => Promise.reject(new Error('no network expected')),
+    };
+    const app = render(<App cwd={root} services={services} />);
+    await until(app, '설치됨 1.2.3');
+    await keys(app, SPACE, DOWN, SPACE, DOWN, SPACE, DOWN, SPACE, ENTER);
+    await until(app, '초기 설정 출처를 선택하세요');
+    await keys(app, ENTER);
+    expect(await until(app, 'preset을 선택하세요')).toContain('Research');
+    await keys(app, ENTER);
+    expect(await until(app, '생성할 경로와 DB')).toContain('기본 preset');
+    // Turn references, output and scripts off: nothing may depend on them.
+    await keys(app, DOWN, SPACE, DOWN, SPACE, DOWN, SPACE, DOWN, DOWN, ENTER);
+    expect(await until(app, '설치할 skills')).toContain('find-skills');
+    await keys(app, ENTER);
+    await until(app, '설치할 hooks');
+    await keys(app, ENTER);
+    await until(app, '권한 규칙');
+    await keys(app, ENTER);
+    await until(app, 'Enter를 누르면 적용합니다');
+    await keys(app, ENTER);
+    await until(app, '초기 설정을 마쳤습니다.');
+    app.unmount();
+
+    expect(await exists('references')).toBe(false);
+    expect(await exists('.scripts')).toBe(false);
+    const config = JSON.parse(await readFile(join(root, 'harness.json'), 'utf8')) as object;
+    // Skills and hooks run foreign or extra code, so they are opt-in.
+    expect(config).toMatchObject({
+      source: { type: 'builtin' },
+      preset: 'basic',
+      skills: [],
+      hooks: [],
+      permissions: { sets: ['git-read', 'git-write-ask', 'no-destructive'] },
+    });
+
+    const again = render(<App cwd={root} services={services} />);
+    const frame = await until(again, '읽기 전용으로 확인만 합니다');
+    expect(frame).toContain('기본 preset');
+    expect(frame).toContain('lock과 일치합니다.');
+    again.unmount();
   });
 });
 
@@ -377,7 +424,7 @@ describe('skills failure and retry (SPEC §11-6, 9)', () => {
     await until(app, '설치됨 1.2.3');
     await keys(app, SPACE, ENTER);
     await until(app, '초기 설정 출처를 선택하세요');
-    await keys(app, DOWN, ENTER);
+    await keys(app, DOWN, DOWN, ENTER);
     await until(app, 'preset 저장소 폴더');
     await type(app, repo);
     await keys(app, ENTER);
@@ -454,7 +501,7 @@ describe('plan errors (SPEC §11-12)', () => {
     await until(app, '설치됨 1.2.3');
     await keys(app, SPACE, ENTER);
     await until(app, '초기 설정 출처를 선택하세요');
-    await keys(app, DOWN, ENTER);
+    await keys(app, DOWN, DOWN, ENTER);
     await until(app, 'preset 저장소 폴더');
     await type(app, TEAM_A);
     await keys(app, ENTER);
@@ -512,7 +559,7 @@ describe('git source (SPEC §11-11, 12)', () => {
     await until(app, '설치됨 1.2.3');
     await keys(app, SPACE, ENTER);
     await until(app, '초기 설정 출처를 선택하세요');
-    await keys(app, DOWN, DOWN, ENTER);
+    await keys(app, DOWN, DOWN, DOWN, ENTER);
     await until(app, 'Git 저장소 URL');
     await type(app, url);
     await keys(app, ENTER);

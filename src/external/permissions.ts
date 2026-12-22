@@ -68,10 +68,15 @@ export const BUILTIN_BUNDLES: readonly PermissionBundle[] = [
   {
     id: 'git-read',
     name: 'Git 조회 명령 허용',
-    rules: ['status', 'diff', 'log', 'show', 'branch'].map((sub) => ({
-      decision: 'allow' as const,
-      command: ['git', sub],
-    })),
+    // Not all of `git branch`: it also deletes and renames.
+    rules: [
+      ['git', 'status'],
+      ['git', 'diff'],
+      ['git', 'log'],
+      ['git', 'show'],
+      ['git', 'branch', '--list'],
+      ['git', 'branch', '--show-current'],
+    ].map((command) => ({ decision: 'allow' as const, command })),
   },
   {
     id: 'git-write-ask',
@@ -103,9 +108,14 @@ export const BUILTIN_BUNDLES: readonly PermissionBundle[] = [
   {
     id: 'no-destructive',
     name: '파괴적 명령 거부',
-    rules: [['rm', '-rf'], ['sudo'], ['git', 'push', '--force'], ['git', 'clean', '-fdx']].map(
-      (command) => ({ decision: 'deny' as const, command }),
-    ),
+    rules: [
+      ['rm', '-rf'],
+      ['rm', '-fr'],
+      ['sudo'],
+      ['git', 'push', '--force'],
+      ['git', 'push', '-f'],
+      ['git', 'clean', '-fdx'],
+    ].map((command) => ({ decision: 'deny' as const, command })),
   },
 ];
 

@@ -21,7 +21,7 @@
 - `external/`: agent 설치, `npx skills`, agent 어댑터를 통한 hook 등록. 명령은 셸 문자열이 아닌 인자 배열로 실행한다.
 - `app/`: Ink 화면. `cli.tsx`는 TTY가 없으면 화면을 띄우지 않고(`terminal.ts`), 종료 시 터미널 복원은 Ink에 맡긴다.
 
-preset(BUNDLE_SPEC)은 `collect/preset/`에서 읽고(ajv로 JSON Schema 검증, 저장소 코드를 실행하지 않는 git 가져오기) `plan/preset.ts`에서 변경 항목으로 바꾼다. `examples/presets-team-a`·`presets-team-b`는 예제 preset 저장소 두 개이며 테스트가 로컬 소스와 git 원격으로 사용한다.
+preset(BUNDLE_SPEC)은 `collect/preset/`에서 읽고(ajv로 JSON Schema 검증, 저장소 코드를 실행하지 않는 git 가져오기) `plan/preset.ts`에서 변경 항목으로 바꾼다. `examples/presets-team-a`·`presets-team-b`는 예제 preset 저장소 두 개이며 테스트가 로컬 소스와 git 원격으로 사용한다. 기본 preset(`basic`, `research`, 지시서 0017)은 이 저장소의 `harness-registry.json`과 `presets/`이며, 패키지에 포함되어 `BUNDLED_PRESETS_DIR`에서 읽는다. 여기에는 선택 경로의 `{{paths.*}}`를 쓰지 않는다. 그 경로를 끄면 계획이 막힌다. hook 스크립트는 두 preset에 각각 있으며 내용이 같아야 한다.
 
 skills는 `external/skills.ts`가 `npx skills`로 설치하며, 계약을 확인한 버전으로 고정한다(`SKILLS_CLI`, SPEC §13). 설치한 skill은 `apply/history.ts`가 `.harness/history.jsonl`에 추가 기록한다.
 
