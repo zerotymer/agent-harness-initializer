@@ -1,3 +1,4 @@
+import { RUN_COMMAND } from '../version.js';
 import {
   type Platform,
   type Runner,
@@ -365,7 +366,7 @@ export function manualInstall(
 }
 
 /** How the user starts this tool again after installing by hand. */
-export const RESTART_COMMAND = 'npx agent-harness-initializer';
+export const RESTART_COMMAND = RUN_COMMAND;
 
 /**
  * Text printed after the TUI exits for a manual install. The TUI exits

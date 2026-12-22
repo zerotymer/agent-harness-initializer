@@ -1,6 +1,6 @@
 ## 저장소 상태
 
-`agent-harness-initializer`는 `npx agent-harness-initializer`로 실행하는 TypeScript/Ink TUI로, 대상 프로젝트에 agent harness를 초기 설정한다. 제품 요구사항은 `references/SPEC.md`(`BUNDLE_SPEC.md`, `BACKLOG.md` 포함)에 있고, 구현은 `instructions/`의 지시서로 나뉘어 있다. 기술 결정은 SPEC §10에 있다: Node `>=24.15`, Ink 8 + React 19, TypeScript 6.0 strict ESM(typescript-eslint가 아직 TS `>=6.1`을 지원하지 않음), Vitest, ESLint, Prettier.
+`agent-harness-initializer`는 `npx <release 파일 주소>`(`src/version.ts`의 `RUN_COMMAND`)로 실행하는 TypeScript/Ink TUI로, 대상 프로젝트에 agent harness를 초기 설정한다. 제품 요구사항은 `references/SPEC.md`(`BUNDLE_SPEC.md`, `BACKLOG.md` 포함)에 있고, 구현은 `instructions/`의 지시서로 나뉘어 있다. 기술 결정은 SPEC §10에 있다: Node `>=24.15`, Ink 8 + React 19, TypeScript 6.0 strict ESM(typescript-eslint가 아직 TS `>=6.1`을 지원하지 않음), Vitest, ESLint, Prettier.
 
 ## 명령
 
@@ -8,7 +8,8 @@
 - `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`.
 - `npm test`: Vitest. `test/cli.test.ts`가 `dist/cli.js`를 실행하므로 전역 설정에서 먼저 빌드한다. 파일 하나: `npx vitest run test/cli.test.ts`, 테스트 하나: `-t "<이름>"`을 붙인다.
 - CI(`.github/workflows/ci.yml`)는 push마다 Linux·macOS·Windows 테스트, 정적 검사, 패키지를 `npx`로 실행하는 확인을 한다. 테스트에서 가짜 명령은 Windows에서도 실행되도록 `test/fake-command.ts`로 만든다.
-- 패키지로 실행해 보기: `npm pack` 후 빈 디렉터리에서 `npx --yes --package <경로>/agent-harness-initializer-0.0.0.tgz agent-harness-initializer`. 실제 TTY가 필요하며, 없으면 안내를 출력하고 종료 코드 1로 끝나며 아무것도 쓰지 않는다.
+- 배포: `v*` 태그를 push하면 `.github/workflows/release.yml`이 패키지를 담은 GitHub release를 만든다. npm에는 올리지 않는다. 절차는 `references/RELEASING.md`에 있다.
+- 패키지로 실행해 보기: `npm pack` 후 빈 디렉터리에서 `npx --yes --package <경로>/agent-harness-initializer-<version>.tgz agent-harness-initializer`. 실제 TTY가 필요하며, 없으면 안내를 출력하고 종료 코드 1로 끝나며 아무것도 쓰지 않는다.
 
 ## 구조
 

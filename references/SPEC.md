@@ -76,7 +76,7 @@ agent를 선택하지 않았거나 선택한 agent가 확인 결과 하나도 �
 - 자동 설치는 npm으로만 하며 각 agent의 공식 npm 패키지를 사용한다(§13). 설치를 선택하면 패키지, 대상 버전, 설치 범위와 실행 명령을 보여준 후 실행한다.
 - 모든 agent에 수동 설치를 제공한다. 공식 npm 패키지가 없는 agent는 수동 설치만 가능하다. 수동 설치는 OS에 맞는 공식 설치 명령(`curl … | bash`, Windows는 PowerShell `irm … | iex`) 한 줄을 클립보드에 복사하고 TUI를 종료한다. 도구는 이 명령을 직접 실행하지 않는다.
   - 클립보드는 OS 도구(macOS `pbcopy`, Windows·WSL `clip.exe`, Linux `wl-copy`·`xclip`·`xsel`)로 복사하고, 없으면 터미널 OSC 52 요청으로 대신한다. 복사 여부와 관계없이 종료 후 명령을 화면에 출력한다.
-  - 종료 안내에는 실행할 셸, 명령, 설치 확인 방법(`<실행 파일> --version`), 재실행 명령(`npx agent-harness-initializer`)과 프로젝트 파일이 변경되지 않았다는 사실을 표시한다.
+  - 종료 안내에는 실행할 셸, 명령, 설치 확인 방법(`<실행 파일> --version`), 재실행 명령(§10의 실행 주소)과 프로젝트 파일이 변경되지 않았다는 사실을 표시한다.
   - agent 선택은 프로젝트 적용 전 단계이므로 종료해도 되돌릴 변경이 없다. 재실행하면 agent 설치 여부를 처음부터 다시 확인한다. 설치 후 검증에 실패하면 성공으로 표시하지 않는다. 기존 agent를 자동 업데이트하지 않는다.
 - 자동 설치를 지원하지 않는 OS·배포 형태는 공식 수동 설치 안내와 재확인을 제공한다. 관리자 권한이나 브라우저가 필요한 설치는 해당 실행 환경에 맞게 안내한다.
 - 로그인·구독·API 키 준비는 설치 여부와 별도로 표시한다. 사용자 대신 자격증명을 생성하거나 설치 확인을 위해 유료 모델 호출을 하지 않는다.
@@ -260,7 +260,7 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 
 | 항목 | 결정 | 근거 |
 |---|---|---|
-| 패키지·실행 | npm 패키지 `agent-harness-initializer`, `npx agent-harness-initializer`로 실행 | 저장소 이름과 일치. npm 이름 선점 여부는 배포 전 확인 |
+| 패키지·실행 | 패키지 `agent-harness-initializer`를 GitHub Releases로 배포하고, 버전이 들어간 release 파일 주소를 `npx`로 실행. npm 레지스트리에는 등록하지 않음 | 2026-12-22 사용자 결정. 등록하지 않은 이름을 `npx`로 실행하도록 안내하지 않는다. 배포 절차는 [RELEASING.md](RELEASING.md) |
 | 관리 블록 표식 | `agent-harness-initializer` (`# BEGIN agent-harness-initializer` 등) | 패키지명과 일치 |
 | 언어 | TypeScript strict, ESM | |
 | 최소 Node.js | `>=24.15` (`engines`에 명시) | Node 24는 2028-04까지 지원. 내장 `node:sqlite`가 24.15부터 릴리스 후보(Stability 1.2) |
