@@ -1,6 +1,16 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DATABASE_SCHEMA } from '../plan/database.js';
 import { checkNoSymlinks } from '../plan/paths.js';
@@ -31,6 +41,8 @@ export interface ApplyOptions {
   readonly backupDir?: string;
   readonly applyId?: string;
   readonly onItem?: (result: ItemResult) => void;
+  /** Awaited before the next item starts, so its result can be saved. A rejection stops the run. */
+  readonly afterItem?: (result: ItemResult) => Promise<void>;
 }
 
 export const DEFAULT_BACKUP_DIR = '.harness/backups';
@@ -51,6 +63,27 @@ export class UnresolvedConflictError extends Error {
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Removes temporary files a killed run left next to `path`. Only names this
+ * tool generates (`<file>.ahi-<8 hex>.tmp`, and SQLite's journal of one) match.
+ */
+export async function removeLeftovers(root: string, path: string): Promise<void> {
+  if (!(await checkNoSymlinks(root, path)).ok) return;
+  const directory = dirname(join(root, path));
+  const prefix = `${basename(path)}.ahi-`;
+  let names: string[];
+  try {
+    names = await readdir(directory);
+  } catch {
+    return; // No directory yet, so nothing was left there.
+  }
+  for (const name of names) {
+    if (!name.startsWith(prefix)) continue;
+    if (!/^[0-9a-f]{8}\.tmp(-journal)?$/.test(name.slice(prefix.length))) continue;
+    await rm(join(directory, name), { force: true });
+  }
 }
 
 /** Writes through a temporary file in the same directory, then renames over the target. */
@@ -190,6 +223,7 @@ export async function applyPlan(plan: Plan, options: ApplyOptions = {}): Promise
       }
     }
     items.push(result);
+    await options.afterItem?.(result);
     options.onItem?.(result);
   }
 

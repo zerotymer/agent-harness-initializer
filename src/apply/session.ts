@@ -11,10 +11,18 @@ import {
   type StoredPlan,
   isComplete,
   remainingPlan,
+  settleApplied,
   storePlan,
+  unfinishedItems,
   unknownExternal,
 } from '../plan/stored-plan.js';
-import { type ApplyResult, type ItemResult, applyPlan, newApplyId } from './apply.js';
+import {
+  type ApplyResult,
+  type ItemResult,
+  applyPlan,
+  newApplyId,
+  removeLeftovers,
+} from './apply.js';
 import { type HistoryEntry, appendHistory, skillHistory } from './history.js';
 
 /** Writes `.harness/plan.json` through a temporary file. */
@@ -91,7 +99,8 @@ export interface SessionResult {
  * Runs what is unfinished in a stored plan: local items first (each still
  * checked against its baseline), then external installs once every local
  * item is done. Finished items never run again. The plan file is updated
- * after every item so a later retry starts where this one stopped.
+ * after every item so a later retry starts where this one stopped; a write
+ * the last run was killed before saving is recognized by its content.
  */
 export async function runSession(
   root: string,
@@ -107,30 +116,29 @@ export async function runSession(
     await writeStoredPlan(root, stored);
   };
 
+  // A killed run may have left temporary files, and writes it did not save as done.
+  await removeLeftovers(root, PLAN_FILE);
+  for (const item of unfinishedItems(stored)) await removeLeftovers(root, item.path);
+  const { plan: settled, applied } = await settleApplied(root, stored);
+  if (applied.length > 0) {
+    await appendHistory(root, itemHistory(applied, now()), stored.createdAt);
+    await save(settled);
+  }
+
   // A retry gets its own apply ID, so backups of the first run are kept.
   const local = await applyPlan(remainingPlan(root, stored), {
     applyId: newApplyId(now()),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
-    onItem: (result) => {
-      options.onItem?.(result);
+    ...(options.onItem === undefined ? {} : { onItem: options.onItem }),
+    afterItem: async (result) => {
+      // History first: if the process dies in between, the retry sees the line.
+      if (result.outcome === 'done') {
+        const item = stored.items.filter(({ id }) => id === result.id);
+        await appendHistory(root, itemHistory(item, now()), stored.createdAt);
+      }
+      await save(recordResult(stored, result));
     },
   });
-  const outcomes = new Map(local.items.map((item) => [item.id, item]));
-  const history: HistoryEntry[] = [];
-  await save({
-    ...stored,
-    items: stored.items.map((item): StoredItem => {
-      const result = outcomes.get(item.id);
-      if (result === undefined) return item;
-      if (result.outcome === 'done' && item.history !== undefined) {
-        history.push({ time: now().toISOString(), ...item.history } as unknown as HistoryEntry);
-      }
-      const rest: StoredItem = { ...item, outcome: result.outcome };
-      delete (rest as { error?: string }).error;
-      return result.error === undefined ? rest : { ...rest, error: result.error };
-    }),
-  });
-  await appendHistory(root, history);
 
   if (local.complete) {
     for (const external of stored.external) {
@@ -145,13 +153,34 @@ export async function runSession(
           : result.status === 'cancelled'
             ? 'cancelled'
             : 'failed';
+      const sources = new Map([[external.id, external.request.source]]);
+      await appendHistory(root, skillHistory([result], sources, now()), stored.createdAt);
       await save(updateExternal(stored, external.id, { status, message: result.message }));
       options.onExternal?.({ ...external, status, message: result.message });
-      const sources = new Map([[external.id, external.request.source]]);
-      await appendHistory(root, skillHistory([result], sources, now()));
     }
   }
   return { stored, local, complete: isComplete(stored) };
+}
+
+/** The stored history lines of finished items. */
+function itemHistory(items: readonly StoredItem[], time: Date): HistoryEntry[] {
+  return items.flatMap((item) =>
+    item.history === undefined
+      ? []
+      : [{ time: time.toISOString(), ...item.history } as unknown as HistoryEntry],
+  );
+}
+
+function recordResult(stored: StoredPlan, result: ItemResult): StoredPlan {
+  return {
+    ...stored,
+    items: stored.items.map((item): StoredItem => {
+      if (item.id !== result.id) return item;
+      const rest: StoredItem = { ...item, outcome: result.outcome };
+      delete (rest as { error?: string }).error;
+      return result.error === undefined ? rest : { ...rest, error: result.error };
+    }),
+  };
 }
 
 function updateExternal(

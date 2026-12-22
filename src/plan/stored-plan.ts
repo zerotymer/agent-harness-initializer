@@ -1,6 +1,17 @@
+import { join } from 'node:path';
 import type { SkillRequest } from '../external/skills.js';
+import { inspectDatabase } from './database.js';
 import type { BlockSyntax } from './managed-block.js';
-import type { ChangeAction, ChangeSpec, ConflictResolution, Plan, PlannedChange } from './plan.js';
+import { checkNoSymlinks } from './paths.js';
+import {
+  type ChangeAction,
+  type ChangeSpec,
+  type ConflictResolution,
+  type Plan,
+  type PlannedChange,
+  readTarget,
+  sha256,
+} from './plan.js';
 
 /**
  * The reviewed plan saved as `.harness/plan.json` before applying
@@ -105,6 +116,49 @@ export function isComplete(stored: StoredPlan): boolean {
 }
 
 /**
+ * Marks unfinished items whose result is already on disk as done: the
+ * process was killed after writing the file but before saving the plan.
+ * Reads only. A file that matches neither the baseline nor the saved text
+ * was changed by someone else and stays unfinished.
+ */
+export async function settleApplied(
+  root: string,
+  stored: StoredPlan,
+): Promise<{ plan: StoredPlan; applied: readonly StoredItem[] }> {
+  const byPath = new Map<string, StoredItem[]>();
+  for (const item of unfinishedItems(stored)) {
+    byPath.set(item.path, [...(byPath.get(item.path) ?? []), item]);
+  }
+  const applied: StoredItem[] = [];
+  for (const [path, items] of byPath) {
+    const first = items[0];
+    if (first === undefined || !(await checkNoSymlinks(root, path)).ok) continue;
+    const target = await readTarget(root, path);
+    if (target.kind !== 'file') continue;
+    if (first.kind === 'database') {
+      // A DB has no expected hash. A compatible one is kept, as when planning.
+      if (inspectDatabase(join(root, path)).compatible) applied.push(first);
+      continue;
+    }
+    if (target.hash === first.baseline) continue;
+    // Changes to one file build on each other: a later result includes the earlier ones.
+    const last = items.findLastIndex(
+      (item) => item.next !== undefined && sha256(item.next) === target.hash,
+    );
+    applied.push(...items.slice(0, last + 1));
+  }
+  if (applied.length === 0) return { plan: stored, applied };
+  const ids = new Set(applied.map((item) => item.id));
+  const items = stored.items.map((item): StoredItem => {
+    if (!ids.has(item.id)) return item;
+    const done: StoredItem = { ...item, outcome: 'done' };
+    delete (done as { error?: string }).error;
+    return done;
+  });
+  return { plan: { ...stored, items }, applied };
+}
+
+/**
  * The unfinished items as a plan for applyPlan. Specs are rebuilt from the
  * stored data: apply only needs the kind, the ID and the saved text.
  */
@@ -176,8 +230,12 @@ export function parseStoredPlan(text: string): StoredPlan | { error: string } {
   } catch {
     return { error: 'JSON으로 읽을 수 없습니다.' };
   }
-  if (!isObject(value) || value.schemaVersion !== STORED_PLAN_VERSION) {
-    return { error: '지원하지 않는 형식입니다.' };
+  if (!isObject(value)) return { error: '지원하지 않는 형식입니다.' };
+  if (value.schemaVersion !== STORED_PLAN_VERSION) {
+    const found = value.schemaVersion === undefined ? '없음' : JSON.stringify(value.schemaVersion);
+    return {
+      error: `지원하지 않는 계획 버전입니다 (schemaVersion ${found}, 지원 버전 ${String(STORED_PLAN_VERSION)}).`,
+    };
   }
   const { applyId, createdAt, items, external } = value;
   if (typeof applyId !== 'string' || typeof createdAt !== 'string') {

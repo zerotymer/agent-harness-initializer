@@ -1,9 +1,9 @@
-import { appendFile, mkdir } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SkillInstallResult } from '../external/skills.js';
 import { SKILLS_CLI } from '../external/skills.js';
 import { type HookPreview, hookRegistrationId } from '../plan/hooks.js';
-import { checkNoSymlinks } from '../plan/paths.js';
+import { checkNoSymlinks, isNotFound } from '../plan/paths.js';
 import { type PermissionPreview, permissionSpecId } from '../plan/permissions.js';
 import { sha256 } from '../plan/plan.js';
 import { HARNESS_DIR } from '../plan/structure.js';
@@ -119,12 +119,51 @@ export function skillHistory(
   );
 }
 
-/** Appends entries; never rewrites what is already there. */
-export async function appendHistory(root: string, entries: readonly HistoryEntry[]): Promise<void> {
-  if (entries.length === 0) return;
+/** An entry without its time, to compare lines of one plan. */
+function entryKey(entry: object): string {
+  const rest = Object.entries(entry).filter(([key]) => key !== 'time');
+  return JSON.stringify(rest.sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
+ * Appends entries; never rewrites what is already there. With `since` (the
+ * plan's creation time), entries that plan already recorded are left out: a
+ * run killed between writing history and saving the plan does not repeat them.
+ */
+export async function appendHistory(
+  root: string,
+  all: readonly HistoryEntry[],
+  since?: string,
+): Promise<void> {
+  if (all.length === 0) return;
   const check = await checkNoSymlinks(root, HISTORY_FILE);
   if (!check.ok) throw new Error(check.reason);
+  let existing = '';
+  try {
+    existing = await readFile(join(root, HISTORY_FILE), 'utf8');
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+  }
+  const recorded = since === undefined ? new Set<string>() : recordedSince(existing, since);
+  const entries = all.filter((entry) => !recorded.has(entryKey(entry)));
+  if (entries.length === 0) return;
   await mkdir(join(root, HARNESS_DIR), { recursive: true });
   const lines = entries.map((entry) => `${JSON.stringify(entry)}\n`).join('');
-  await appendFile(join(root, HISTORY_FILE), lines, 'utf8');
+  // A killed run may have left a cut-off line; do not glue a new one to it.
+  const separator = existing === '' || existing.endsWith('\n') ? '' : '\n';
+  await appendFile(join(root, HISTORY_FILE), separator + lines, 'utf8');
+}
+
+function recordedSince(text: string, since: string): Set<string> {
+  const keys = new Set<string>();
+  for (const line of text.split('\n')) {
+    try {
+      const entry: unknown = JSON.parse(line);
+      if (typeof entry !== 'object' || entry === null || !('time' in entry)) continue;
+      if (typeof entry.time === 'string' && entry.time >= since) keys.add(entryKey(entry));
+    } catch {
+      // An empty or cut-off line records nothing.
+    }
+  }
+  return keys;
 }
