@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "id": "basic",
+  "version": "1.0.0",
+  "name": "Basic",
+  "description": "지시서 중심의 개발용 구성",
+  "license": "MIT",
+  "agents": ["claude", "antigravity", "codex", "pi"],
+  "defaults": {
+    "paths": {
+      "instructions": "instructions",
+      "references": "references",
+      "output": ".output",
+      "scripts": ".scripts"
+    },
+    "database": true
+  },
+  "skills": [
+    {
+      "id": "find-skills",
+      "source": "vercel-labs/skills",
+      "names": ["find-skills"],
+      "selected": false
+    }
+  ],
+  "hooks": [
+    {
+      "id": "open-instructions-claude",
+      "agent": "claude",
+      "event": "SessionStart",
+      "source": "hooks/open-instructions.mjs",
+      "selected": false
+    },
+    {
+      "id": "open-instructions-codex",
+      "agent": "codex",
+      "event": "SessionStart",
+      "source": "hooks/open-instructions.mjs",
+      "selected": false
+    }
+  ],
+  "files": [
+    {
+      "id": "complete-instruction",
+      "source": "scripts/complete-instruction.mjs",
+      "destination": {
+        "root": "scripts",
+        "path": "complete-instruction.mjs"
+      }
+    }
+  ],
+  "guidance": [
+    {
+      "id": "basic-claude",
+      "agent": "claude",
+      "source": "templates/guidance.md"
+    },
+    {
+      "id": "basic-antigravity",
+      "agent": "antigravity",
+      "source": "templates/guidance.md"
+    },
+    {
+      "id": "basic-codex",
+      "agent": "codex",
+      "source": "templates/guidance.md"
+    },
+    {
+      "id": "basic-pi",
+      "agent": "pi",
+      "source": "templates/guidance.md"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "git-read",
+      "description": "Git 조회 명령은 묻지 않고 실행",
+      "bundle": "git-read",
+      "selected": true
+    },
+    {
+      "id": "git-write-ask",
+      "description": "commit·push 등 Git 변경 명령은 실행 전에 확인",
+      "bundle": "git-write-ask",
+      "selected": true
+    },
+    {
+      "id": "no-destructive",
+      "description": "강제 push·재귀 삭제 등 되돌리기 어려운 명령 거부",
+      "bundle": "no-destructive",
+      "selected": true
+    }
+  ],
+  "referenceLinks": [
+    {
+      "title": "preset 규격",
+      "url": "https://github.com/zerotymer/agent-harness-initializer/blob/main/references/BUNDLE_SPEC.md"
+    }
+  ]
+}

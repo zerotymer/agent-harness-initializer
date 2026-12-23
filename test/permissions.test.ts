@@ -169,7 +169,7 @@ describe('resolving and registering', () => {
     );
     const sources = rules.map((item) => item.source);
     // git-read rules appear once, from the first source.
-    expect(sources.filter((source) => source === 'bundle:git-read')).toHaveLength(5);
+    expect(sources.filter((source) => source === 'bundle:git-read')).toHaveLength(6);
     expect(sources).not.toContain('preset:team-git');
     expect(rules).toContainEqual({
       rule: { decision: 'deny', edit: 'references/**' },
@@ -227,7 +227,8 @@ describe('resolving and registering', () => {
       'Bash(git diff *)',
       'Bash(git log *)',
       'Bash(git show *)',
-      'Bash(git branch *)',
+      'Bash(git branch --list *)',
+      'Bash(git branch --show-current *)',
     ]);
     // Already present rules are not added twice.
     const deny = settings.permissions.deny as string[];

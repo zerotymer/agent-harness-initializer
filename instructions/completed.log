@@ -14,3 +14,4 @@ d4e0c4ba-acd4-4c6f-b1c4-608419b519f6 | agent 권한 규칙(공통 모델·내장
 ef63c91f-5773-4b09-a4d2-3d252f38aed4 | 중단 지점별 재시도 검증(B-004): 항목별 결과 저장·내용 기반 완료 판정으로 강제 종료 복구, SIGTERM·SIGHUP 중단 처리, 저장 계획 방식 유지 결정 | 2026-12-22 21:48:09 +0900
 ee826ce8-8deb-49e3-b5d2-e9ff4cd642e6 | 세 OS CI 구성(테스트·정적 검사·패키지 npx 실행), 원격 preset 줄바꿈과 Windows .cmd 공백 인자 결함 수정, 테스트의 OS 의존 제거 | 2026-12-22 22:05:35 +0900
 e5190e14-d290-491d-ad6e-4caec8574ad8 | GitHub Actions 배포 준비: v* 태그로 GitHub release 생성·세 OS 실행 확인, 버전이 든 release 주소로 실행 안내, MIT 라이선스·README·배포 절차 | 2026-12-22 22:28:04 +0900
+f020d900-e265-450e-9f86-7340acb3987a | 기본 preset basic·research를 패키지에 포함(완료 스크립트, 세션 시작 hook, Git 권한 규칙, find-skills), git-read 범위 축소, AGENTS.md 안내 중복 제거 | 2026-12-23 07:50:43 +0900

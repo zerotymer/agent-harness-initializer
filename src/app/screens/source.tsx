@@ -5,9 +5,14 @@ import { ErrorLines, Help, Pointer, TextField, moveCursor } from '../ui.js';
 
 const OPTIONS = [
   {
+    id: 'bundled',
+    label: '기본 preset',
+    hint: '이 도구에 들어 있는 구성(개발용, 조사용)에서 고릅니다. 네트워크를 쓰지 않습니다.',
+  },
+  {
     id: 'builtin',
     label: '내장 기본값',
-    hint: '외부 저장소 없이 지시서 구조와 안내 문서만 만듭니다.',
+    hint: 'preset 없이 지시서 구조와 안내 문서만 만듭니다.',
   },
   {
     id: 'local',
@@ -28,10 +33,11 @@ type Mode =
   | { readonly kind: 'git-ref'; readonly url: string }
   | { readonly kind: 'busy'; readonly message: string };
 
-/** SPEC §3-3: the built-in defaults, a settings repository or a local bundle. */
+/** SPEC §3-3: the presets shipped with the tool, the built-in defaults, a settings repository or a local bundle. */
 export function SourceScreen(props: {
   readonly onBuiltin: () => void;
-  /** Resolves with errors to show, or nothing when the next screen took over. */
+  /** These resolve with errors to show, or nothing when the next screen took over. */
+  readonly onBundled: () => Promise<readonly string[] | undefined>;
   readonly onLocal: (dir: string) => Promise<readonly string[] | undefined>;
   readonly onGit: (url: string, ref: string | undefined) => Promise<readonly string[] | undefined>;
   readonly onBack: () => void;
@@ -57,7 +63,8 @@ export function SourceScreen(props: {
       if (key.escape) props.onBack();
       if (!key.return) return;
       const option = OPTIONS[cursor]?.id;
-      if (option === 'builtin') props.onBuiltin();
+      if (option === 'bundled') run('기본 preset을 읽는 중…', props.onBundled());
+      else if (option === 'builtin') props.onBuiltin();
       else if (option === 'local') setMode({ kind: 'local' });
       else setMode({ kind: 'git-url' });
     },

@@ -27,7 +27,9 @@
   },
   "files": [
     "dist",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "harness-registry.json",
+    "presets"
   ],
   "engines": {
     "node": ">=24.15"

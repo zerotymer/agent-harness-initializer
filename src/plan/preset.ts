@@ -92,10 +92,15 @@ export function presetSpecs(choice: PresetChoice): ChangeSpec[] {
   const unsupported = new Set(
     preset.unsupported.filter((item) => item.kind === 'guidance').map((item) => item.id),
   );
+  // Agents that share a guidance file (AGENTS.md) get a shared template once.
+  const inserted = new Set<string>();
   for (const item of preset.manifest.guidance) {
     if (unsupported.has(item.id)) continue;
     const agent = item.agent as AgentId;
     if (!choice.agents.includes(agent)) continue;
+    const key = `${AGENTS[agent].guidanceFile}\n${item.source}`;
+    if (inserted.has(key)) continue;
+    inserted.add(key);
     const rendered = renderTemplate(file(item.source).text, selection);
     if (!rendered.ok) {
       errors.push(...rendered.errors.map((error) => `${file(item.source).path}: ${error}`));

@@ -43,7 +43,7 @@
 
 1. 미초기화 프로젝트에서 명령을 실행하면 **첫 화면에 agent 선택**을 표시한다. Claude, Antigravity(Gemini), Codex, Pi 중 사용할 agent를 선택한다. agent 선택은 필수가 아니다. 현재 작업 디렉터리와 설정 출처는 헤더에 표시하며 별도 루트·preset 선택 화면을 먼저 띄우지 않는다.
 2. 선택한 agent의 설치 여부와 버전을 확인한다. 설치된 agent가 하나 이상이면, 선택했지만 설치되지 않은 agent는 설치하고 다시 확인한 뒤 진행한다. 설치에 실패하면 재시도하거나 해당 agent의 선택을 해제해야 다음 단계로 넘어간다.
-3. 내장 기본값, 초기 설정 저장소 또는 로컬 묶음을 선택한다. 생성할 항목과 경로를 조정한다. preset은 앞서 선택한 agent를 임의로 변경하지 않는다.
+3. 도구에 포함된 기본 preset, 내장 기본값, 초기 설정 저장소 또는 로컬 묶음을 선택한다. 생성할 항목과 경로를 조정한다. preset은 앞서 선택한 agent를 임의로 변경하지 않는다.
 4. 설치할 skills와 hooks를 선택한다. 외부 설치 항목은 건너뛸 수 있다. references는 보관 경로만 선택한다.
 5. agent 안내 파일·README·디렉터리·DB·Git 규칙 등 프로젝트 변경 계획과 충돌을 검토한다.
 6. 적용하면 로컬 구조, 기본 문서와 선택한 DB를 초기화하고 선택한 skills·hooks 설치를 수행한다.
@@ -193,7 +193,7 @@ project/
 - 제목은 agent가 작성하는 한 줄 텍스트이다. `|`와 줄바꿈을 넣지 않는 책임은 기록하는 agent에 있으며 도구는 이를 이스케이프하지 않는다.
 - 변경일은 시간대 오프셋을 포함한 로컬 시각이다.
 
-초기화 도구는 작업 완료 여부를 판정하지 않는다. 위 규약은 `instructions/README.md`와 agent 안내 파일로 전달하며, 실제 생성·완료 처리는 로컬 agent가 수행한다. 완료 처리 스크립트 제공 여부는 미정이다. 제공하는 경우 중복 완료 방지, UUID 충돌 확인, 이동·로그 기록·DB 갱신 중 실패 복구를 구현해야 한다. 파일과 DB에 걸친 변경을 단일 SQLite 트랜잭션으로 처리할 수 있다고 가정하지 않는다.
+초기화 도구는 작업 완료 여부를 판정하지 않는다. 위 규약은 `instructions/README.md`와 agent 안내 파일로 전달하며, 실제 생성·완료 처리는 로컬 agent가 수행한다. 완료 처리 스크립트는 기본 preset `basic`이 `complete-instruction.mjs`로 제공한다(지시서 0017). 쓰기 전에 중복 완료와 UUID 충돌을 확인하고, 로그를 먼저 추가한 뒤 파일을 옮기며, 그 사이에 중단되면 같은 명령을 다시 실행해 이동만 마친다. 사용자가 완료를 확인한 뒤 agent나 사용자가 실행한다. 백로그 DB에는 지시서와 연결된 필드가 없어 바꾸지 않는다.
 
 ### SQLite3 데이터베이스
 
@@ -306,10 +306,8 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 ## 12. 미결정 사항
 
 - 네 agent의 지원 버전·OS별 설치 방법과 제공 hook 목록. (hook 스크립트 위치와 이벤트 계약은 0010에서 결정: §13)
-- 완료 처리 스크립트 제공 여부와 자동화 범위.
 - DB 생성 스크립트(추후 공유)에 따른 최종 스키마.
-- 기본 skills 목록, skills CLI 지원 버전과 설치 옵션.
-- 기본 preset 저장소와 최초 배포할 preset 목록.
+- 기본 preset의 구성 조정. 최초 목록은 0017에서 결정했고(§13) 실제 사용 결과에 따라 갱신한다.
 
 ## 13. 요구사항 출처
 
@@ -362,6 +360,12 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 - Codex([hooks](https://developers.openai.com/codex/hooks)): `.codex/hooks.json`, 명령 문자열은 세션 cwd에서 실행되며 문서 권장대로 git 루트 기준 경로를 쓴다. 신뢰한 프로젝트에서만 읽고 hook별 `/hooks` 검토가 필요하다.
 - Antigravity([hooks](https://antigravity.google/docs/hooks)): `.agents/hooks.json`, hook 이름이 최상위 키. 이벤트 `SessionStart`·`PreToolUse`·`PostToolUse`·`PreInvocation`·`PostInvocation`·`Stop`. 명령의 작업 디렉터리는 문서 예시(상대 경로)에 따라 작업 공간 루트로 가정했다.
 - Pi: 선언형 hook 없이 TypeScript 확장(`.pi/extensions/`)만 제공해 미지원.
+
+2026-12-23 지시서 0017에서 사용자 결정으로 정한 기본 preset:
+
+- 이 저장소 루트의 `harness-registry.json`과 `presets/`에 두고 배포 패키지에 포함한다. `basic`(네 경로와 DB, 완료 스크립트)과 `research`(지시서·참고 문서·산출물)를 제공한다.
+- 두 preset 모두 Git 권한 규칙(`git-read`·`git-write-ask`·`no-destructive`)은 켜고, 코드를 실행하는 세션 시작 hook(Claude·Codex)과 외부 skill `find-skills`(`vercel-labs/skills`)는 끈 상태로 제공한다.
+- SessionStart hook의 일반 stdout은 Claude Code([hooks](https://code.claude.com/docs/en/hooks))와 Codex([session_start.rs](https://github.com/openai/codex/blob/main/codex-rs/hooks/src/events/session_start.rs)) 모두 세션 문맥에 추가된다.
 
 2026-12-03 지시서 0013에서 사용자 결정과 공식 문서로 정한 권한 규칙 계약:
 
