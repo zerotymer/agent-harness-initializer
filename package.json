@@ -1,6 +1,6 @@
 {
   "name": "agent-harness-initializer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "TUI that sets up an agent harness (instructions, Git rules, agent guidance, skills and hooks) in a project.",
   "keywords": [

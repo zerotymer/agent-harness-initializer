@@ -9,7 +9,7 @@
 설정할 프로젝트 폴더에서 실행합니다. 설치는 필요 없습니다.
 
 ```sh
-npx https://github.com/zerotymer/agent-harness-initializer/releases/download/v0.1.0/agent-harness-initializer-0.1.0.tgz
+npx https://github.com/zerotymer/agent-harness-initializer/releases/download/v0.2.0/agent-harness-initializer-0.2.0.tgz
 ```
 
 새 버전은 [Releases](https://github.com/zerotymer/agent-harness-initializer/releases)에서 확인하고 주소의 버전 두 곳을 바꿔 실행합니다. npm 레지스트리에는 등록하지 않았으므로 `npx agent-harness-initializer`로는 실행하지 마세요.
