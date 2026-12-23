@@ -4,7 +4,7 @@
 
 ## 배포할 때마다
 
-1. PR로 버전을 올려 병합한다. `0.1.0`은 이미 설정되어 있다.
+1. PR로 버전을 올려 병합한다.
 
    ```sh
    npm version <버전> --no-git-tag-version
@@ -16,8 +16,8 @@
 
    ```sh
    git switch main && git pull
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v<버전>
+   git push origin v<버전>
    ```
 
 3. Release workflow가 태그와 버전 일치, `main` 포함 여부, 전체 검사를 확인하고 release를 만든다. 버전에 `-`가 있으면(`0.2.0-rc.0`) 시험판으로 표시한다. 이어서 세 OS에서 배포된 주소를 `npx`로 실행해 확인한다.
