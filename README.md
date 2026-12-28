@@ -33,6 +33,13 @@ npx https://github.com/zerotymer/agent-harness-initializer/releases/download/v0.
 
 적용하면 선택에 따라 폴더, `.gitignore` 규칙, `CLAUDE.md`·`AGENTS.md`, `README.md`, `harness.json`과 `harness.lock.json`을 만듭니다.
 
+## agent를 처음 실행할 때
+
+적용한 hook과 권한 규칙은 agent에서 폴더를 신뢰해야 모두 작동합니다.
+
+- **Claude:** 처음 실행할 때 나오는 신뢰 확인을 수락해야 hook과 허용 규칙이 적용됩니다. 확인·거부 규칙은 바로 적용됩니다.
+- **Codex:** 폴더를 신뢰하기 전에는 거부 규칙을 포함한 권한 규칙과 hook이 모두 꺼져 있습니다. hook은 `/hooks`에서도 따로 신뢰해야 합니다.
+
 ## 기존 파일
 
 - 검토 화면에서 적용하기 전에는 프로젝트 파일을 바꾸지 않습니다. 단, 화면에서 agent 설치를 선택하면 그 설치는 바로 시스템에 반영됩니다.

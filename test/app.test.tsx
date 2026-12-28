@@ -138,7 +138,7 @@ describe('paths-only flow without agents (SPEC §11-14)', () => {
     const review = await until(app, '변경 계획 검토');
     expect(review).not.toContain('CLAUDE.md');
     await keys(app, ENTER);
-    await until(app, '초기 설정을 마쳤습니다.');
+    expect(await until(app, '초기 설정을 마쳤습니다.')).not.toContain('agent를 처음 실행할 때');
 
     expect(await exists('instructions/README.md')).toBe(true);
     expect(await exists('instructions/.completed/.gitkeep')).toBe(true);
@@ -206,6 +206,10 @@ describe('full flow with a local preset (SPEC §3, §11-1, 2, 10, 15)', () => {
     await keys(app, ENTER);
     const result = await until(app, '초기 설정을 마쳤습니다.');
     expect(result).toContain('참고 문서는 직접 내려받아');
+    expect(result).toContain('Claude: 처음 실행할 때 폴더를 신뢰해야');
+    expect(result).toContain('Codex: 폴더를 신뢰하기 전에는 거부 규칙을 포함한');
+    // No hook was chosen, so nothing about /hooks.
+    expect(result).not.toContain('/hooks에서도');
     app.unmount();
 
     expect(await exists('작업 지시/README.md')).toBe(true);
