@@ -8,6 +8,7 @@ import type { GitReport } from '../collect/git.js';
 import { BUILTIN_PRESET, type LoadedPreset, PresetError } from '../collect/preset/repository.js';
 import type { RegistryEntry } from '../collect/preset/schema.js';
 import type { FetchedRepository } from '../collect/preset/source.js';
+import type { HookState } from '../collect/hook-state.js';
 import type { ProjectState } from '../collect/project-state.js';
 import {
   AGENTS,
@@ -19,6 +20,7 @@ import {
   manualInstallGuide,
 } from '../external/agents.js';
 import type { SkillInstallOptions } from '../external/skills.js';
+import { type HookTarget, blockedChanges, hookChanges } from '../plan/hook-changes.js';
 import { type PermissionChoice, defaultPermissions } from '../plan/permissions.js';
 import { type ConflictResolution, type Plan, resolveConflict } from '../plan/plan.js';
 import { type RecordedSource, presetDefaults } from '../plan/preset.js';
@@ -32,6 +34,7 @@ import {
   PermissionsScreen,
   SkillsScreen,
 } from './screens/extras.js';
+import { HookManageScreen, HookSourceScreen } from './screens/hooks.js';
 import { PathsScreen } from './screens/paths.js';
 import { ApplyingScreen, ResultScreen } from './screens/result.js';
 import { ReviewScreen } from './screens/review.js';
@@ -53,10 +56,26 @@ export interface AppProps {
   >;
 }
 
+type InitializedStep = {
+  readonly name: 'initialized';
+  readonly state: Extract<ProjectState, { kind: 'initialized' }>;
+};
+
+/** Choosing hook changes in an initialized project (instruction 0019). */
+type HookManageStep = {
+  readonly name: 'hook-manage';
+  readonly state: HookState;
+  readonly preset: LoadedPreset | undefined;
+  readonly targets: ReadonlyMap<string, HookTarget>;
+  readonly back: InitializedStep;
+};
+
 type Step =
+  | HookManageStep
+  | { readonly name: 'hook-source'; readonly state: HookState; readonly back: InitializedStep }
   | { readonly name: 'loading' }
   | { readonly name: 'broken'; readonly file: string; readonly reason: string }
-  | { readonly name: 'initialized'; readonly state: Extract<ProjectState, { kind: 'initialized' }> }
+  | InitializedStep
   | { readonly name: 'interrupted'; readonly state: Extract<ProjectState, { kind: 'interrupted' }> }
   | { readonly name: 'agents' }
   | { readonly name: 'agent-install' }
@@ -71,8 +90,13 @@ type Step =
   | { readonly name: 'hooks' }
   | { readonly name: 'permissions' }
   | { readonly name: 'planning' }
-  | { readonly name: 'plan-error'; readonly errors: readonly string[] }
-  | { readonly name: 'review'; readonly build: InitBuild; readonly plan: Plan }
+  | { readonly name: 'plan-error'; readonly errors: readonly string[]; readonly back?: Step }
+  | {
+      readonly name: 'review';
+      readonly build: InitBuild;
+      readonly plan: Plan;
+      readonly back?: Step;
+    }
   | { readonly name: 'applying' }
   | {
       readonly name: 'result';
@@ -116,6 +140,8 @@ const STEP_TITLES: Partial<Record<Step['name'], string>> = {
   result: '결과',
   initialized: '상태 확인',
   interrupted: '재시도',
+  'hook-source': 'hook 관리',
+  'hook-manage': 'hook 관리',
 };
 
 const errorText = (error: unknown) =>
@@ -267,6 +293,8 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
         'permissions',
         'plan-error',
         'review',
+        'hook-source',
+        'hook-manage',
       ];
       if (preApply.includes(step.name)) quit(cancelMessage());
     }
@@ -398,6 +426,91 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
     }
   };
 
+  // --- hooks of an initialized project --------------------------------------
+
+  const [recorded, setRecorded] = useState<string | undefined>();
+
+  /** Reads the project's preset again from `dir`; it must have the same ID. */
+  const loadRecordedPreset = async (dir: string, state: HookState): Promise<LoadedPreset> => {
+    const entry = (await services.readRegistry(dir)).find((item) => item.id === state.presetId);
+    if (entry === undefined) {
+      throw new PresetError([`이 저장소에 preset "${state.presetId}"이 없습니다.`]);
+    }
+    return services.loadPreset(dir, entry);
+  };
+
+  const openHooks = async (back: InitializedStep) => {
+    setNotice(undefined);
+    try {
+      const state = await services.readHookState(cwd, back.state.config);
+      if ('error' in state) {
+        setNotice(`hook을 관리할 수 없습니다: ${state.error}`);
+        return;
+      }
+      setRecorded(recordedLabel(back.state.config));
+      if (state.source.type !== 'builtin') {
+        setStep({ name: 'hook-source', state, back });
+        return;
+      }
+      const preset =
+        state.presetId === BUILTIN_PRESET.manifest.id
+          ? BUILTIN_PRESET
+          : await loadRecordedPreset(BUNDLED_PRESETS_DIR, state);
+      setStep({ name: 'hook-manage', state, preset, targets: new Map(), back });
+    } catch (error) {
+      setNotice(`hook을 관리할 수 없습니다: ${errorText(error).join(' ')}`);
+    }
+  };
+
+  const loadHookPreset = async (
+    step: Extract<Step, { name: 'hook-source' }>,
+    dir: string | undefined,
+  ): Promise<readonly string[] | undefined> => {
+    const { state, back } = step;
+    try {
+      let preset: LoadedPreset;
+      if (state.source.type === 'git') {
+        await cleanupRepository();
+        const repo = await services.fetchGitRepository(state.source.url, state.source.commit);
+        repository.current = repo;
+        preset = await loadRecordedPreset(repo.dir, state);
+        await cleanupRepository();
+      } else {
+        preset = await loadRecordedPreset(resolve(cwd, dir ?? ''), state);
+      }
+      setStep({ name: 'hook-manage', state, preset, targets: new Map(), back });
+      return undefined;
+    } catch (error) {
+      return errorText(error);
+    }
+  };
+
+  const reviewHooks = async (from: HookManageStep, targets: ReadonlyMap<string, HookTarget>) => {
+    const back = { ...from, targets };
+    setStep({ name: 'planning' });
+    try {
+      const changes = await hookChanges(cwd, from.state, from.preset, targets);
+      const plan = await services.planChanges(cwd, changes.specs);
+      const blocked = blockedChanges(plan.changes);
+      if (blocked.length > 0) {
+        const errors = blocked.map((change) => `${change.path}: ${change.reason ?? ''}`);
+        setStep({ name: 'plan-error', errors, back });
+        return;
+      }
+      const build: InitBuild = {
+        specs: changes.specs,
+        hookPreviews: changes.previews,
+        permissionPreviews: [],
+        skillRequests: [],
+        history: changes.history,
+        purpose: 'hooks',
+      };
+      setStep({ name: 'review', build, plan, back });
+    } catch (error) {
+      setStep({ name: 'plan-error', errors: errorText(error), back });
+    }
+  };
+
   const suspension = useRef<{ resume: () => Promise<void> } | undefined>(undefined);
   const sessionOptions = (signal: AbortSignal) => ({
     signal,
@@ -453,7 +566,9 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
       result.error === undefined && result.stored !== undefined && isComplete(result.stored);
     quit(
       complete
-        ? '초기 설정을 마쳤습니다.'
+        ? result.stored.purpose === 'hooks'
+          ? 'hook 변경을 마쳤습니다.'
+          : '초기 설정을 마쳤습니다.'
         : `적용을 중단했습니다. 같은 폴더에서 ${RESTART_COMMAND}를 다시 실행하면 미완료 항목만 재시도합니다.`,
     );
   };
@@ -469,8 +584,13 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
         now: services.now(),
         history: build.history,
         skills: build.skillRequests,
+        purpose: build.purpose,
       });
       const result = await services.runSession(cwd, stored, sessionOptions(signal));
+      if (build.purpose === 'hooks') {
+        finish({ name: 'result', stored: result.stored, git: undefined });
+        return;
+      }
       const git = await services
         .inspectGit(cwd, choices.selection)
         .catch((error: unknown): GitReport => ({
@@ -505,8 +625,8 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
   const sourceLabel =
     step.name === 'initialized'
       ? recordedLabel(step.state.config)
-      : savedPlan !== undefined
-        ? savedPlan
+      : (savedPlan ?? recorded) !== undefined
+        ? (savedPlan ?? recorded ?? '')
         : step.name === 'agents' ||
             step.name === 'agent-install' ||
             step.name === 'source' ||
@@ -536,8 +656,42 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
       body = (
         <InitializedScreen
           state={step.state}
+          onHooks={() => void openHooks(step)}
           onExit={() => {
             quit();
+          }}
+        />
+      );
+      break;
+    case 'hook-source':
+      body =
+        step.state.source.type === 'builtin' ? null : (
+          <HookSourceScreen
+            source={step.state.source}
+            presetId={step.state.presetId}
+            onLoad={(dir) => loadHookPreset(step, dir)}
+            onSkip={() => {
+              const { state, back } = step;
+              setStep({ name: 'hook-manage', state, preset: undefined, targets: new Map(), back });
+            }}
+            onBack={() => {
+              setStep(step.back);
+            }}
+          />
+        );
+      break;
+    case 'hook-manage':
+      body = (
+        <HookManageScreen
+          state={step.state}
+          preset={step.preset}
+          presetChanged={
+            step.preset !== undefined && step.preset.manifestSha256 !== step.state.manifestSha256
+          }
+          initial={step.targets}
+          onNext={(targets) => void reviewHooks(step, targets)}
+          onBack={() => {
+            setStep(step.back);
           }}
         />
       );
@@ -728,7 +882,7 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
         <PlanError
           errors={step.errors}
           onBack={() => {
-            setStep({ name: 'paths' });
+            setStep(step.back ?? { name: 'paths' });
           }}
         />
       );
@@ -744,6 +898,10 @@ export function App({ cwd, shutdown, services: overrides, skillOptions }: AppPro
           }}
           onApply={() => void apply(step.build, step.plan)}
           onBack={() => {
+            if (step.back !== undefined) {
+              setStep(step.back);
+              return;
+            }
             setStep(
               lockedReason !== undefined
                 ? { name: 'paths' }
@@ -812,7 +970,7 @@ function PlanError(props: { readonly errors: readonly string[]; readonly onBack:
         변경 계획을 만들 수 없습니다. 아무것도 쓰지 않았습니다.
       </Text>
       <ErrorLines errors={props.errors} />
-      <Help>Enter/Esc 경로 화면으로 · q 종료</Help>
+      <Help>Enter/Esc 뒤로 · q 종료</Help>
     </Box>
   );
 }

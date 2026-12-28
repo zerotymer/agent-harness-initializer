@@ -31,6 +31,8 @@ Skills are installed by `external/skills.ts` through `npx skills`, pinned to the
 
 Hook adapters (Claude, Codex, Antigravity; Pi has none) live in `external/hooks.ts`; `plan/hooks.ts` turns selected hooks into a runner, scripts and `json-merge` registrations, and registered hooks are appended to the same history.
 
+Hooks can be changed after the first setup (instruction 0019): `h` on the state screen opens `app/screens/hooks.tsx`. `collect/hook-state.ts` finds the tool's hooks through `harness.lock.json` and reads from the agent's config file whether each is on; `plan/hook-changes.ts` plans turning on, turning off (registration only) and deleting, and edits only the hook lines of the guidance blocks. Installed scripts are never updated. The plan goes through the same review, stored plan and retry, with `purpose: 'hooks'`.
+
 Permission rules (instruction 0013) use one common model (`external/permissions.ts`: rules, provisional built-in bundles, Claude and Codex adapters); `plan/permissions.ts` resolves bundles, preset sets and user rules into a Claude `json-merge` and a Codex rules file.
 
 Reruns (instruction 0011) read the state every time: `collect/project-state.ts` tells fresh, interrupted (unfinished `.harness/plan.json`), initialized (read-only verification against the lock's `files`, `generated` and `blocks`) and broken apart. `plan/stored-plan.ts` is the saved plan; `apply/session.ts` applies it, records each outcome as soon as the item finishes and retries only unfinished items. A write that a killed run did not record is recognized by its content (`settleApplied`). `test/interrupt.test.tsx` (instruction 0014) covers every stopping point, killing the real `dist/cli.js`.

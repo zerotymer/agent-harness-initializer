@@ -59,6 +59,8 @@ export interface StoredPlan {
   /** The first apply's ID; retries use their own IDs for backups. */
   readonly applyId: string;
   readonly createdAt: string;
+  /** Set for a later hook change (instruction 0019); absent for the first setup. */
+  readonly purpose?: 'hooks';
   readonly items: readonly StoredItem[];
   readonly external: readonly StoredExternal[];
 }
@@ -71,6 +73,7 @@ export function storePlan(
     now?: Date;
     history?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
     skills?: readonly SkillRequest[];
+    purpose?: 'hooks' | undefined;
   },
 ): StoredPlan {
   const items = plan.changes.map((change): StoredItem => {
@@ -92,6 +95,7 @@ export function storePlan(
     schemaVersion: STORED_PLAN_VERSION,
     applyId: options.applyId,
     createdAt: (options.now ?? new Date()).toISOString(),
+    ...(options.purpose === undefined ? {} : { purpose: options.purpose }),
     items,
     external: (options.skills ?? []).map((request) => ({
       id: request.id,
@@ -134,7 +138,8 @@ export async function settleApplied(
     const first = items[0];
     if (first === undefined || !(await checkNoSymlinks(root, path)).ok) continue;
     const target = await readTarget(root, path);
-    if (target.kind !== 'file') continue;
+    if (first.kind === 'delete' && target.kind === 'missing') applied.push(first);
+    if (target.kind !== 'file' || first.kind === 'delete') continue;
     if (first.kind === 'database') {
       // A DB has no expected hash. A compatible one is kept, as when planning.
       if (inspectDatabase(join(root, path)).compatible) applied.push(first);
@@ -187,6 +192,8 @@ function storedSpec(item: StoredItem): ChangeSpec {
       return { kind: item.kind, id, path };
     case 'file':
       return { kind: 'file', id, path, content };
+    case 'delete':
+      return { kind: 'delete', id, path, sha256: item.baseline ?? '' };
     case 'omitted':
       return { kind: 'omitted', id, path, reason: '' };
     case 'managed-block':
@@ -214,6 +221,7 @@ const KINDS: readonly string[] = [
   'directory',
   'file',
   'database',
+  'delete',
   'omitted',
   'json-merge',
   'managed-block',

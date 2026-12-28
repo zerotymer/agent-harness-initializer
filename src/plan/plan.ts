@@ -17,6 +17,16 @@ export type ChangeSpec =
       readonly keepExisting?: boolean;
     }
   | { readonly kind: 'database'; readonly id: string; readonly path: string }
+  /**
+   * Removes a file the tool wrote. `sha256` is what the tool left there; a
+   * file that differs was edited and is a conflict to confirm.
+   */
+  | {
+      readonly kind: 'delete';
+      readonly id: string;
+      readonly path: string;
+      readonly sha256: string;
+    }
   /** Shown in the plan as skipped, with a reason; nothing is read or written. */
   | {
       readonly kind: 'omitted';
@@ -37,6 +47,8 @@ export type ChangeSpec =
       ) =>
         | { readonly ok: true; readonly value: Record<string, unknown>; readonly changed: boolean }
         | { readonly ok: false; readonly reason: string };
+      /** Why nothing is written when the merge changes nothing. */
+      readonly unchanged?: string;
     }
   | {
       readonly kind: 'managed-block';
@@ -47,7 +59,7 @@ export type ChangeSpec =
       readonly content: string;
     };
 
-export type ChangeAction = 'create' | 'append' | 'update' | 'skip' | 'conflict';
+export type ChangeAction = 'create' | 'append' | 'update' | 'delete' | 'skip' | 'conflict';
 export type ConflictResolution = 'overwrite' | 'skip';
 
 export interface PlannedChange {
@@ -131,7 +143,7 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
         ? `block:${spec.syntax}:${spec.blockId ?? ''}`
         : spec.kind === 'json-merge'
           ? `json:${spec.id}`
-          : spec.kind === 'database'
+          : spec.kind === 'database' || spec.kind === 'delete'
             ? 'file'
             : spec.kind;
     const existing = targets.get(key) ?? [];
@@ -220,7 +232,18 @@ export async function planChanges(root: string, specs: readonly ChangeSpec[]): P
 
     const base = { spec, path, baseline: state.hash, overwritable: false } as const;
     let change: PlannedChange;
-    if (spec.kind === 'file') {
+    if (spec.kind === 'delete') {
+      if (state.hash === null) change = { ...base, action: 'skip', reason: '이미 없습니다.' };
+      else if (state.hash === spec.sha256) change = { ...base, action: 'delete' };
+      else {
+        change = {
+          ...base,
+          action: 'conflict',
+          reason: '설치한 뒤 수정된 파일입니다. 삭제하거나 건너뛰어 남길 수 있습니다.',
+          overwritable: true,
+        };
+      }
+    } else if (spec.kind === 'file') {
       if (state.hash === null) change = { ...base, action: 'create', next: spec.content };
       else if (state.text === spec.content) change = { ...base, action: 'skip' };
       else if (spec.keepExisting === true) {
@@ -284,7 +307,8 @@ function mergeJson(
   }
   const merged = spec.merge(current as Record<string, unknown>);
   if (!merged.ok) return blocked(spec, base.path, merged.reason);
-  if (!merged.changed) return { ...base, action: 'skip', reason: '이미 등록되어 있습니다.' };
+  if (!merged.changed)
+    return { ...base, action: 'skip', reason: spec.unchanged ?? '이미 등록되어 있습니다.' };
   const next = formatJson(merged.value);
   return text === undefined
     ? { ...base, action: 'create', next }

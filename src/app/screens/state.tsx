@@ -17,14 +17,17 @@ const list = (value: unknown) =>
 
 /**
  * SPEC §5: a completed project only gets a summary and a read-only check
- * against the lock. No path, agent, preset, skills or hooks screens.
+ * against the lock. The only change offered is to its hooks, and only when the
+ * user asks for it with `h` (instruction 0019).
  */
 export function InitializedScreen(props: {
   readonly state: Extract<ProjectState, { kind: 'initialized' }>;
+  readonly onHooks: () => void;
   readonly onExit: () => void;
 }) {
   useInput((input, key) => {
-    if (key.return || key.escape || input === 'q') props.onExit();
+    if (input === 'h') props.onHooks();
+    else if (key.return || key.escape || input === 'q') props.onExit();
   });
   const { config, verification, localState } = props.state;
   const paths = (config.paths ?? {}) as Record<string, unknown>;
@@ -89,10 +92,10 @@ export function InitializedScreen(props: {
         )}
       </Box>
       <Text dimColor>
-        경로 변경·agent 설치·문서 갱신·skills·hooks 추가/제거는 제공하지 않습니다. 아무것도 바꾸지
-        않았습니다.
+        hook은 h를 눌러 추가하거나 제거할 수 있습니다. 경로 변경·agent 설치·문서 갱신·skills
+        추가/제거는 제공하지 않습니다. 아무것도 바꾸지 않았습니다.
       </Text>
-      <Help>Enter/q 종료</Help>
+      <Help>h hook 관리 · Enter/q 종료</Help>
     </Box>
   );
 }

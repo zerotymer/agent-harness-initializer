@@ -11,5 +11,6 @@ export * from './guidance.js';
 export * from './preset.js';
 export * from './template.js';
 export * from './hooks.js';
+export * from './hook-changes.js';
 export * from './permissions.js';
 export * from './stored-plan.js';

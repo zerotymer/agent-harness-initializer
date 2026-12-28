@@ -42,6 +42,8 @@ export interface InitBuild {
   readonly skillRequests: readonly SkillRequest[];
   /** History lines (without time) keyed by spec ID, recorded when the item is done. */
   readonly history: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
+  /** Set for a hook change in an initialized project. */
+  readonly purpose?: 'hooks';
 }
 
 /** Skills install for every selected agent the skills CLI can target, in the project. */

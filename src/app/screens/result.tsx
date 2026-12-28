@@ -140,12 +140,18 @@ export function ResultScreen(props: {
     ...new Set(items.filter((item) => item.outcome === 'done').map((item) => item.path)),
   ];
   const listed = showAll ? items : problems;
-  const trust = trustNotes(paths);
+  const hooksOnly = props.stored?.purpose === 'hooks';
+  const subject = hooksOnly ? 'hook 변경' : '초기 설정';
+  // Turning hooks off needs no trust.
+  const registered = items.some(
+    (item) => item.outcome === 'done' && item.id.startsWith('hook-register-'),
+  );
+  const trust = hooksOnly && !registered ? [] : trustNotes(paths);
 
   return (
     <Box flexDirection="column">
       <Text bold color={complete ? 'green' : 'yellow'}>
-        {complete ? '초기 설정을 마쳤습니다.' : '초기 설정이 끝나지 않았습니다.'}
+        {complete ? `${subject}을 마쳤습니다.` : `${subject}이 끝나지 않았습니다.`}
       </Text>
       {props.error === undefined ? null : <Text color="red">{props.error}</Text>}
       <Text>
