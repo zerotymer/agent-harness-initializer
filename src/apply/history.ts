@@ -39,6 +39,17 @@ export interface HookHistoryEntry {
   readonly sha256: string;
 }
 
+/** A registration removed later; `deleted` tells whether the script was to go too. */
+export interface HookRemovalEntry {
+  readonly time: string;
+  readonly kind: 'hook-removed';
+  readonly id: string;
+  readonly agent: string;
+  readonly config: string;
+  readonly script: string;
+  readonly deleted: boolean;
+}
+
 export interface PermissionHistoryEntry {
   readonly time: string;
   readonly kind: 'permission';
@@ -48,7 +59,8 @@ export interface PermissionHistoryEntry {
   readonly rules: readonly string[];
 }
 
-export type HistoryEntry = SkillHistoryEntry | HookHistoryEntry | PermissionHistoryEntry;
+export type HistoryEntry =
+  SkillHistoryEntry | HookHistoryEntry | HookRemovalEntry | PermissionHistoryEntry;
 
 /** History lines for agents whose permission rules this apply wrote. */
 export function permissionHistory(

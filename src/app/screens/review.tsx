@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<ChangeAction, string> = {
   create: '생성',
   append: '추가',
   update: '갱신',
+  delete: '삭제',
   skip: '건너뜀',
   conflict: '충돌',
 };
@@ -25,6 +26,7 @@ const ACTION_COLORS: Record<ChangeAction, string> = {
   create: 'green',
   append: 'cyan',
   update: 'yellow',
+  delete: 'magenta',
   skip: 'gray',
   conflict: 'red',
 };
@@ -35,7 +37,9 @@ function ChangeRow(props: { readonly change: PlannedChange; readonly active: boo
     change.resolution === undefined
       ? ''
       : change.resolution === 'overwrite'
-        ? ' → 덮어쓰기'
+        ? change.spec.kind === 'delete'
+          ? ' → 삭제'
+          : ' → 덮어쓰기'
         : ' → 건너뛰기';
   return (
     <Box flexDirection="column">
@@ -133,7 +137,7 @@ export function ReviewScreen(props: {
       <InstallLog installs={props.installs} />
       {unresolved.length > 0 ? (
         <Text color="red">
-          충돌 {String(unresolved.length)}개를 처리해야 적용할 수 있습니다 (o 덮어쓰기 · s
+          충돌 {String(unresolved.length)}개를 처리해야 적용할 수 있습니다 (o 덮어쓰기 또는 삭제 · s
           건너뛰기).
         </Text>
       ) : (
@@ -141,7 +145,7 @@ export function ReviewScreen(props: {
           Enter를 누르면 적용합니다. 그 전에 취소하면 프로젝트 파일은 바뀌지 않습니다.
         </Text>
       )}
-      <Help>↑↓ 이동 · o 덮어쓰기 · s 건너뛰기 · Enter 적용 · Esc 뒤로 · q 취소하고 종료</Help>
+      <Help>↑↓ 이동 · o 덮어쓰기/삭제 · s 건너뛰기 · Enter 적용 · Esc 뒤로 · q 취소하고 종료</Help>
     </Box>
   );
 }

@@ -34,6 +34,8 @@ export interface HookAdapter {
   readonly command: (hookId: string) => string;
   /** Adds the hook unless an identical registration is already there. Keeps everything else. */
   readonly register: (config: JsonObject, event: string, hookId: string) => Merged;
+  /** Removes this hook's registration from every event. Keeps everything else. */
+  readonly unregister: (config: JsonObject, hookId: string) => Merged;
 }
 
 const isObject = (value: unknown): value is JsonObject =>
@@ -62,10 +64,60 @@ function hasHandler(list: readonly unknown[], matches: (handler: JsonObject) => 
   );
 }
 
+/** Drops matching handlers from a handler or matcher-group list, and groups that become empty. */
+function withoutHandlers(
+  list: readonly unknown[],
+  matches: (handler: JsonObject) => boolean,
+): unknown[] {
+  return list.flatMap((entry) => {
+    if (!isObject(entry)) return [entry];
+    if (!Array.isArray(entry.hooks)) return matches(entry) ? [] : [entry];
+    const hooks = (entry.hooks as unknown[]).filter((item) => !(isObject(item) && matches(item)));
+    if (hooks.length === entry.hooks.length) return [entry];
+    return hooks.length === 0 ? [] : [{ ...entry, hooks }];
+  });
+}
+
+/** Removes handlers from every event list; lists that become empty go too. */
+function withoutEvents(
+  events: JsonObject,
+  matches: (handler: JsonObject) => boolean,
+): { value: JsonObject; changed: boolean } {
+  let changed = false;
+  const entries = Object.entries(events).flatMap(([event, list]): [string, unknown][] => {
+    if (!Array.isArray(list)) return [[event, list]];
+    const kept = withoutHandlers(list, matches);
+    if (JSON.stringify(kept) === JSON.stringify(list)) return [[event, list]];
+    changed = true;
+    return kept.length === 0 ? [] : [[event, kept]];
+  });
+  return { value: Object.fromEntries(entries), changed };
+}
+
+/** The shape Claude Code and Codex share: events under `hooks`. */
+function unregisterEvents(config: JsonObject, matches: (handler: JsonObject) => boolean): Merged {
+  if (config.hooks === undefined) return { ok: true, value: config, changed: false };
+  if (!isObject(config.hooks)) return { ok: false, reason: '"hooks"가 객체가 아닙니다.' };
+  const { value, changed } = withoutEvents(config.hooks, matches);
+  if (!changed) return { ok: true, value: config, changed: false };
+  const rest = Object.fromEntries(Object.entries(config).filter(([key]) => key !== 'hooks'));
+  return {
+    ok: true,
+    value: Object.keys(value).length === 0 ? rest : { ...config, hooks: value },
+    changed: true,
+  };
+}
+
 // Claude Code: .claude/settings.json, exec form (command + args, no shell),
 // ${CLAUDE_PROJECT_DIR} expanded in args. https://code.claude.com/docs/en/hooks
 const CLAUDE_DIR = `.claude/hooks/${HOOK_DIR_NAME}`;
 const claudeRunner = `\${CLAUDE_PROJECT_DIR}/${CLAUDE_DIR}/${HOOK_RUNNER}`;
+
+const isClaudeHook = (hookId: string) => (handler: JsonObject) =>
+  handler.command === 'node' &&
+  Array.isArray(handler.args) &&
+  handler.args[0] === claudeRunner &&
+  handler.args[1] === hookId;
 
 const claude: HookAdapter = {
   agent: 'claude',
@@ -114,15 +166,11 @@ const claude: HookAdapter = {
   register(config, event, hookId) {
     const list = eventList(config, event);
     if (!Array.isArray(list)) return list;
-    const ours = (handler: JsonObject) =>
-      handler.command === 'node' &&
-      Array.isArray(handler.args) &&
-      handler.args[0] === claudeRunner &&
-      handler.args[1] === hookId;
-    if (hasHandler(list, ours)) return { ok: true, value: config, changed: false };
+    if (hasHandler(list, isClaudeHook(hookId))) return { ok: true, value: config, changed: false };
     const group = { hooks: [{ type: 'command', command: 'node', args: [claudeRunner, hookId] }] };
     return { ok: true, value: withEvent(config, event, [...list, group]), changed: true };
   },
+  unregister: (config, hookId) => unregisterEvents(config, isClaudeHook(hookId)),
 };
 
 // Codex: .codex/hooks.json, command string run from the session cwd; the
@@ -166,6 +214,10 @@ const codex: HookAdapter = {
     const group = { hooks: [{ type: 'command', command }] };
     return { ok: true, value: withEvent(config, event, [...list, group]), changed: true };
   },
+  unregister(config, hookId) {
+    const command = codexCommand(hookId);
+    return unregisterEvents(config, (handler) => handler.command === command);
+  },
 };
 
 // Antigravity: .agents/hooks.json keyed by hook name, so the name is the
@@ -201,6 +253,19 @@ const antigravity: HookAdapter = {
     }
     return { ok: true, value: { ...config, [name]: wanted }, changed: true };
   },
+  unregister(config, hookId) {
+    const name = `${HOOK_DIR_NAME}-${hookId}`;
+    const existing = config[name];
+    if (existing === undefined) return { ok: true, value: config, changed: false };
+    if (!isObject(existing)) return { ok: false, reason: `"${name}"이 객체가 아닙니다.` };
+    const command = antigravityCommand(hookId);
+    const { value, changed } = withoutEvents(existing, (handler) => handler.command === command);
+    if (!changed) return { ok: true, value: config, changed: false };
+    // Handlers the user added under the same name stay.
+    const rest = Object.fromEntries(Object.entries(config).filter(([key]) => key !== name));
+    const left = Object.values(value).some(Array.isArray);
+    return { ok: true, value: left ? { ...config, [name]: value } : rest, changed: true };
+  },
 };
 
 export const HOOK_ADAPTERS: Readonly<Partial<Record<AgentId, HookAdapter>>> = {
@@ -208,6 +273,30 @@ export const HOOK_ADAPTERS: Readonly<Partial<Record<AgentId, HookAdapter>>> = {
   codex,
   antigravity,
 };
+
+/** True when a command left in the config still runs this script, in whatever form. */
+export function scriptInUse(config: JsonObject, adapter: HookAdapter, hookId: string): boolean {
+  const runner = `${adapter.scriptDir}/${HOOK_RUNNER}`;
+  const word = new RegExp(`(^|[^a-z0-9-])${hookId}([^a-z0-9-]|$)`);
+  return commands(config).some(
+    (text) =>
+      text.includes(`${adapter.scriptDir}/${hookId}.mjs`) ||
+      (text.includes(runner) && word.test(text.replaceAll(runner, ' '))),
+  );
+}
+
+/** True when any command left in the config still goes through the agent's runner. */
+export const runnerInUse = (config: JsonObject, adapter: HookAdapter): boolean =>
+  commands(config).some((text) => text.includes(`${adapter.scriptDir}/${HOOK_RUNNER}`));
+
+/** `command` and `args` of every handler anywhere in the config, as text. */
+function commands(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(commands);
+  if (!isObject(value)) return [];
+  const own =
+    typeof value.command === 'string' ? [JSON.stringify([value.command, value.args ?? []])] : [];
+  return [...own, ...Object.values(value).flatMap(commands)];
+}
 
 /** Why a hook cannot be used, or undefined when its agent's adapter supports it. */
 export function hookSupport(agent: string, event: string): string | undefined {

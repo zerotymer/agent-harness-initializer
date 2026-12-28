@@ -163,7 +163,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 |---|---|---|
 | `harness.json` | schemaVersion, 선택한 소스·preset ID, 최종 경로·DB·agent·skills·hooks·permissions(`bundles`·`sets`·`custom`) 선택 | 포함 |
 | `harness.lock.json` | schemaVersion, 해석된 commit, preset 버전, manifest·설치 파일 SHA-256 | 포함 |
-| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나. skill: `time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`. hook: `time`·`kind`·`id`·`agent`·`event`·`config`·`script`·`sha256`. permission: `time`·`kind`·`agent`·`config`·`rules`. 이번 적용에서 설치·등록한 것만 | 제외 |
+| `.harness/history.jsonl` | 도구가 설치한 skills·hooks 등의 설치 이력. 추가만 함. 한 줄에 JSON 하나. skill: `time`·`kind`·`id`·`name`·`source`·`scope`·`agents`·`ref`·`commit`·`hash`·`via`. hook: `time`·`kind`·`id`·`agent`·`event`·`config`·`script`·`sha256`. hook-removed: `time`·`kind`·`id`·`agent`·`config`·`script`·`deleted`(스크립트까지 삭제했는지). permission: `time`·`kind`·`agent`·`config`·`rules`. 이번 적용에서 설치·등록한 것만 | 제외 |
 | `.harness/plan.json` | 중단·부분 실패 시 재시도할 적용 계획 | 제외 |
 | `.harness/backups/` | 도구가 수정한 기존 파일의 복구 사본 | 제외 |
 
@@ -172,7 +172,7 @@ agent 어댑터 ID는 `claude`, `antigravity`, `codex`, `pi`다. preset의 `agen
 - 설치 이력은 후속 제거 기능([BACKLOG.md](BACKLOG.md) B-002, B-003)이 도구가 설치한 대상을 찾는 근거다. 실제 제거 여부는 그 시점의 현재 상태를 다시 읽어 확정하며, 이력만으로 파일 존재나 설치 성공을 단정하지 않는다.
 - agent가 없어 경로만 적용한 경우 `harness.json`을 생성하지 않는다. 이후 재실행은 미초기화 프로젝트로 취급한다.
 
-설정 파일이 있고 `.harness/`가 없는 경우(예: clone 직후) 기존 파일을 읽기 전용으로 검사한다. lock의 해시와 다르면 충돌로 표시하며 덮어쓰기·재초기화·자동 복구를 허용하지 않는다. 초기 설정 완료 후에는 요약과 읽기 전용 검증만 제공한다. preset 교체, 경로 변경, skills·hooks 추가/제거는 [BACKLOG.md](BACKLOG.md)의 후속 범위다.
+설정 파일이 있고 `.harness/`가 없는 경우(예: clone 직후) 기존 파일을 읽기 전용으로 검사한다. lock의 해시와 다르면 충돌로 표시하며 덮어쓰기·재초기화·자동 복구를 허용하지 않는다. 초기 설정 완료 후에는 요약과 읽기 전용 검증, hooks 추가/제거([SPEC.md](SPEC.md) §8)만 제공한다. preset 교체, 경로 변경, skills 추가/제거는 [BACKLOG.md](BACKLOG.md)의 후속 범위다.
 
 재실행 판정은 저장값이 아니라 실행할 때 읽은 파일로 한다(지시서 0011): `.harness/plan.json`에 미완료 항목이 있으면 중단 상태, 아니면 `harness.json`이 있으면 초기화 완료(clone 직후처럼 `.harness/`가 없어도 같음), 둘 다 없으면 미초기화다. 읽을 수 없는 설정·계획 파일은 추측하지 않고 오류로 표시한다. 완료 상태의 검증은 lock의 `files`·`generated`·`blocks`를 현재 파일과 비교해 수정됨·없음을 충돌로 보고하며 아무것도 쓰지 않는다. DB는 공유되지 않으므로 없으면 안내만 한다. agent 설정 파일(`json-merge`로 병합한 hook·권한)은 사용자가 편집하는 파일이라 비교하지 않는다.
 

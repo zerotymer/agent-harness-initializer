@@ -93,17 +93,16 @@ function table(rows: readonly Row[]): string[] {
   ];
 }
 
+const HOOKS_TITLE = '설치한 hooks';
+
+function itemLine(item: InstalledItem): string {
+  const agents = item.agents.map((id) => AGENTS[id].label).join(', ');
+  return `- ${item.name}: ${code(item.location)} (${agents})`;
+}
+
 function itemLines(title: string, items: readonly InstalledItem[]): string[] {
   if (items.length === 0) return [];
-  return [
-    '',
-    `## ${title}`,
-    '',
-    ...items.map((item) => {
-      const agents = item.agents.map((id) => AGENTS[id].label).join(', ');
-      return `- ${item.name}: ${code(item.location)} (${agents})`;
-    }),
-  ];
+  return ['', `## ${title}`, '', ...items.map(itemLine)];
 }
 
 /** Common policy written once per guidance file. */
@@ -129,8 +128,61 @@ export function commonGuidance(input: GuidanceInput): string {
     );
   }
   lines.push(...itemLines('설치한 skills', input.skills ?? []));
-  lines.push(...itemLines('설치한 hooks', input.hooks ?? []));
+  lines.push(...itemLines(HOOKS_TITLE, input.hooks ?? []));
   return lines.join('\n');
+}
+
+/**
+ * Changes only the hook list of an existing common block (instruction 0019):
+ * lines naming a removed script go, new ones are added at the end of the list.
+ */
+export function editCommonHooks(
+  text: string,
+  added: readonly InstalledItem[],
+  removed: readonly string[],
+): string {
+  const lines = text.split('\n');
+  const heading = `## ${HOOKS_TITLE}`;
+  const start = lines.indexOf(heading);
+  if (start === -1) {
+    return added.length === 0 ? text : [text, ...itemLines(HOOKS_TITLE, added)].join('\n');
+  }
+  const next = lines.findIndex((line, index) => index > start && /^#{1,2} /.test(line));
+  const end = next === -1 ? lines.length : next;
+  const gone = [...removed, ...added.map((item) => item.location)].map(code);
+  const body = lines
+    .slice(start + 1, end)
+    .filter((line) => !(line.startsWith('- ') && gone.some((path) => line.includes(path))));
+  while (body.at(-1) === '') body.pop();
+  const kept = [...body, ...added.map(itemLine)];
+  const before = lines.slice(0, start);
+  const after = lines.slice(end);
+  if (kept.every((line) => line === '')) {
+    while (before.at(-1) === '') before.pop();
+    return [...before, ...(after.length === 0 ? [] : ['', ...after])].join('\n');
+  }
+  if (kept[0] !== '') kept.unshift('');
+  return [...before, heading, ...kept, ...(after.length === 0 ? [] : ['', ...after])].join('\n');
+}
+
+/** The same for the `- hooks:` line of one agent's block. */
+export function editAgentHooks(
+  text: string,
+  added: readonly string[],
+  removed: readonly string[],
+): string {
+  const lines = text.split('\n');
+  const index = lines.findIndex((line) => line.startsWith('- hooks: '));
+  const current = [...(lines[index] ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+  const kept = current.filter((path) => !removed.includes(path) && !added.includes(path));
+  const paths = [...kept, ...added];
+  const line = `- hooks: ${paths.map(code).join(', ')}`;
+  if (index === -1) return paths.length === 0 ? text : [...lines, line].join('\n');
+  return [
+    ...lines.slice(0, index),
+    ...(paths.length === 0 ? [] : [line]),
+    ...lines.slice(index + 1),
+  ].join('\n');
 }
 
 /** What only one agent needs, in its own block so shared files stay separable. */

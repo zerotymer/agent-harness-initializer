@@ -164,6 +164,11 @@ async function applyChange(
     await createDatabase(absolute);
     return {};
   }
+  if (change.spec.kind === 'delete') {
+    const copy = await backup(root, backupDir, applyId, change.path);
+    await rm(absolute);
+    return { backup: copy };
+  }
   if (change.next === undefined) throw new Error('적용할 내용이 없습니다.');
 
   let copy: string | undefined;
