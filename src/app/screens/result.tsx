@@ -2,6 +2,8 @@ import { Box, Text, useInput } from 'ink';
 import { useState } from 'react';
 import type { GitReport } from '../../collect/git.js';
 import { RESTART_COMMAND } from '../../external/agents.js';
+import { HOOK_ADAPTERS } from '../../external/hooks.js';
+import { PERMISSION_ADAPTERS } from '../../external/permissions.js';
 import {
   PLAN_FILE,
   type StoredExternal,
@@ -11,6 +13,25 @@ import {
 import { HISTORY_FILE } from '../../apply/history.js';
 import { type AgentInstallRecord, InstallLog } from './agents.js';
 import { Help } from '../ui.js';
+
+/**
+ * What the agents ignore until the user trusts the folder (instruction 0018).
+ * Codex silently runs without its rules, deny rules included.
+ */
+function trustNotes(paths: readonly string[]): string[] {
+  const has = (path: string | undefined) => path !== undefined && paths.includes(path);
+  const codexHooks = has(HOOK_ADAPTERS.codex?.configFile);
+  const notes: string[] = [];
+  if (has(PERMISSION_ADAPTERS.claude?.configFile)) {
+    notes.push('Claude: 처음 실행할 때 폴더를 신뢰해야 hook과 허용 규칙이 적용됩니다.');
+  }
+  if (codexHooks || has(PERMISSION_ADAPTERS.codex?.configFile)) {
+    notes.push(
+      `Codex: 폴더를 신뢰하기 전에는 거부 규칙을 포함한 권한 규칙과 hook이 모두 적용되지 않습니다.${codexHooks ? ' hook은 /hooks에서도 신뢰해야 합니다.' : ''}`,
+    );
+  }
+  return notes;
+}
 
 const OUTCOME_LABELS: Record<StoredItem['outcome'], string> = {
   done: '완료',
@@ -119,6 +140,7 @@ export function ResultScreen(props: {
     ...new Set(items.filter((item) => item.outcome === 'done').map((item) => item.path)),
   ];
   const listed = showAll ? items : problems;
+  const trust = trustNotes(paths);
 
   return (
     <Box flexDirection="column">
@@ -191,6 +213,16 @@ export function ResultScreen(props: {
             {PLAN_FILE})의 미완료 항목만 다시 시도합니다. 완료한 항목은 다시 실행하지 않습니다.
           </Text>
           <Text dimColor>외부 설치 명령이 바꾼 내용까지 모두 되돌린다고 보장하지 않습니다.</Text>
+        </Box>
+      )}
+      {trust.length === 0 ? null : (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold>agent를 처음 실행할 때</Text>
+          {trust.map((note) => (
+            <Text key={note} color="yellow">
+              - {note}
+            </Text>
+          ))}
         </Box>
       )}
       {props.references === undefined ? null : (

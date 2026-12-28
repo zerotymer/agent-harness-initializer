@@ -361,6 +361,13 @@ skills 저장소에서 필요한 항목을 골라 설치하는 경험을 초기 
 - Antigravity([hooks](https://antigravity.google/docs/hooks)): `.agents/hooks.json`, hook 이름이 최상위 키. 이벤트 `SessionStart`·`PreToolUse`·`PostToolUse`·`PreInvocation`·`PostInvocation`·`Stop`. 명령의 작업 디렉터리는 문서 예시(상대 경로)에 따라 작업 공간 루트로 가정했다.
 - Pi: 선언형 hook 없이 TypeScript 확장(`.pi/extensions/`)만 제공해 미지원.
 
+2026-12-23 지시서 0018에서 `v0.2.0`의 `basic`을 적용한 폴더로 실제 세션을 실행해 확인한 내용(Linux, Claude Code 2.1.356 `claude -p`, codex-cli 0.171.0 `codex exec`):
+
+- SessionStart hook이 두 agent에서 자동 실행되고 지시서 목록이 세션 문맥에 들어간다. 두 agent 모두 안내 파일을 읽고 `find-skills`를 인식하며, 완료 스크립트로 지시서를 완료 처리했다.
+- 확인 규칙(`git commit`)은 승인 없이 실행되지 않고, 거부 규칙(`git push --force`·`-f`, `rm -rf`)은 거부된다. Claude는 `.env` 읽기도 거부한다. 규칙을 뺀 대조군과 비교했으며, Codex의 `git commit`과 `rm -rf`는 규칙이 없어도 샌드박스·자체 정책이 막는다.
+- Codex는 폴더를 신뢰하기 전에는 거부 규칙도 적용하지 않아 강제 push가 실행된다. 결과 화면과 README에서 안내한다.
+- Claude Code는 자신의 세션 임시 폴더(scratchpad) 안의 `CLAUDE.md`를 읽지 않는다. 안내 파일은 일반 폴더에서 시험한다.
+
 2026-12-23 지시서 0017에서 사용자 결정으로 정한 기본 preset:
 
 - 이 저장소 루트의 `harness-registry.json`과 `presets/`에 두고 배포 패키지에 포함한다. `basic`(네 경로와 DB, 완료 스크립트)과 `research`(지시서·참고 문서·산출물)를 제공한다.
