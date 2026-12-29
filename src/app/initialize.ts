@@ -1,7 +1,7 @@
 import type { LoadedPreset } from '../collect/preset/repository.js';
 import type { AgentId } from '../external/agents.js';
-import { SKILLS_AGENT_TARGETS, SKILLS_LOCK_FILE, type SkillRequest } from '../external/skills.js';
-import { type InstalledItem, guidanceSpecs } from '../plan/guidance.js';
+import { SKILLS_AGENT_TARGETS, type SkillRequest } from '../external/skills.js';
+import { type InstalledItem, guidanceSpecs, skillItem } from '../plan/guidance.js';
 import { type HookPreview, hookRegistrationId, hookSpecs } from '../plan/hooks.js';
 import {
   type PermissionChoice,
@@ -17,6 +17,7 @@ import {
   settingsSpecs,
 } from '../plan/preset.js';
 import { type ChangeSpec, sha256 } from '../plan/plan.js';
+import type { ChangePurpose } from '../plan/stored-plan.js';
 import { type PathSelection, structureSpecs } from '../plan/structure.js';
 
 /**
@@ -42,8 +43,11 @@ export interface InitBuild {
   readonly skillRequests: readonly SkillRequest[];
   /** History lines (without time) keyed by spec ID, recorded when the item is done. */
   readonly history: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
-  /** Set for a hook change in an initialized project. */
-  readonly purpose?: 'hooks';
+  readonly skillRemovals?: readonly SkillRequest[];
+  /** Shown in the review. */
+  readonly warnings?: readonly string[];
+  /** Set for a later change of an initialized project. */
+  readonly purpose?: ChangePurpose;
 }
 
 /** Skills install for every selected agent the skills CLI can target, in the project. */
@@ -110,14 +114,7 @@ export async function buildInitialization(root: string, choices: InitChoices): P
         ).previews;
   const requests = skillRequests(choices.preset, choices.skills, choices.agents);
 
-  const skillItems: InstalledItem[] = requests.map((request) => ({
-    name:
-      request.names === undefined
-        ? request.source
-        : `${request.source} (${request.names.join(', ')})`,
-    location: SKILLS_LOCK_FILE,
-    agents: request.agents,
-  }));
+  const skillItems = requests.map(skillItem);
   const hookItems: InstalledItem[] = hookPreviews.map((preview) => ({
     name: `${preview.id} (${preview.event})`,
     location: preview.script,

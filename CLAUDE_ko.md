@@ -29,6 +29,8 @@ hook 어댑터(Claude·Codex·Antigravity, Pi는 없음)는 `external/hooks.ts`�
 
 초기 설정 뒤에도 hook을 바꿀 수 있다(지시서 0019). 상태 화면에서 `h`를 누르면 `app/screens/hooks.tsx`가 열린다. `collect/hook-state.ts`는 `harness.lock.json`으로 도구가 설치한 hook을 찾고 켜짐 여부는 agent 설정 파일에서 읽는다. `plan/hook-changes.ts`는 켜기, 끄기(등록만 제거), 삭제를 계획하며 안내 블록에서는 hook 줄만 고친다. 이미 설치한 스크립트는 갱신하지 않는다. 계획은 `purpose: 'hooks'`로 표시되어 같은 검토·저장된 계획·재시도 과정을 거친다.
 
+skill도 바꿀 수 있다(지시서 0020). `s`를 누르면 `app/screens/skills.tsx`가 열린다. `collect/skill-state.ts`는 lock의 `skills`를 skill 폴더, CLI의 `skills-lock.json`과 비교한다. `plan/skill-changes.ts`는 설정과 안내 줄만 계획하고 skill 파일은 `npx skills`에 맡긴다. CLI의 `remove`는 실패해도 0으로 끝나고 모든 agent 폴더에서 지우므로, 제거는 skill 단위로 하고 먼저 백업하며 실행 뒤 디스크에서 결과를 확인한다. 이 설정에 없는 agent 폴더에 같은 이름이 있으면 거부한다(`otherSkillPaths`). 출처가 다른 같은 이름의 skill은 덮어쓰거나 지우지 않는다(`traceSkill`, `isForeign`). purpose는 `skills`, 외부 작업 kind는 `skill-removal`이다. 두 관리 기능은 `plan/settings-edit.ts`를 함께 쓴다.
+
 권한 규칙(지시서 0013)은 공통 모델 하나를 쓴다(`external/permissions.ts`: 규칙, 임시 내장 묶음, Claude·Codex 어댑터). `plan/permissions.ts`가 묶음·preset 설정·사용자 규칙을 Claude `json-merge`와 Codex 규칙 파일로 바꾼다.
 
 재실행(지시서 0011)은 매번 상태를 읽는다. `collect/project-state.ts`가 미초기화, 중단(미완료 `.harness/plan.json`), 초기화 완료(lock의 `files`·`generated`·`blocks`와 비교하는 읽기 전용 검증), 손상을 구분한다. `plan/stored-plan.ts`는 저장된 계획이고 `apply/session.ts`가 이를 적용하며 항목이 끝날 때마다 결과를 기록하고 미완료 항목만 재시도한다. 강제 종료로 기록하지 못한 쓰기는 파일 내용으로 알아낸다(`settleApplied`). `test/interrupt.test.tsx`(지시서 0014)가 실제 `dist/cli.js`를 종료시키며 모든 중단 지점을 검증한다.

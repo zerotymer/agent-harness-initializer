@@ -1,6 +1,6 @@
 import { Box, Text, useInput } from 'ink';
 import { useState } from 'react';
-import type { HookState } from '../../collect/hook-state.js';
+import type { HookState, Installation } from '../../collect/hook-state.js';
 import type { LoadedPreset } from '../../collect/preset/repository.js';
 import type { AgentId } from '../../external/agents.js';
 import { HOOK_ADAPTERS } from '../../external/hooks.js';
@@ -8,18 +8,33 @@ import { type HookTarget, changedTargets } from '../../plan/hook-changes.js';
 import { hookSpecs } from '../../plan/hooks.js';
 import { ErrorLines, Help, Pointer, TextField, moveCursor, visibleWindow } from '../ui.js';
 
+const SOURCE_TEXTS = {
+  hooks: {
+    title: 'hook을 추가하거나 다시 켜려면 preset을 불러와야 합니다',
+    without: '끄거나 삭제하기만 할 때는 필요 없습니다.',
+    skip: '끄기·삭제만 하기',
+  },
+  skills: {
+    title: '새 skill을 추가하려면 preset을 불러와야 합니다',
+    without: '제거하거나 없어진 skill을 다시 설치할 때는 필요 없습니다.',
+    skip: '불러오지 않고 계속',
+  },
+} as const;
+
 /**
- * Turning hooks on needs the preset's scripts. Git and local sources are
- * read only when the user asks; removing works without them (instruction 0019).
+ * Adding needs the preset. Git and local sources are read only when the user
+ * asks; removing works without them (instructions 0019 and 0020).
  */
-export function HookSourceScreen(props: {
-  readonly source: Exclude<HookState['source'], { type: 'builtin' }>;
+export function RecordedSourceScreen(props: {
+  readonly subject: 'hooks' | 'skills';
+  readonly source: Exclude<Installation['source'], { type: 'builtin' }>;
   readonly presetId: string;
   /** Resolves with errors to show, or nothing when the next screen took over. */
   readonly onLoad: (dir?: string) => Promise<readonly string[] | undefined>;
   readonly onSkip: () => void;
   readonly onBack: () => void;
 }) {
+  const texts = SOURCE_TEXTS[props.subject];
   const [mode, setMode] = useState<'ask' | 'path' | 'busy'>('ask');
   const [errors, setErrors] = useState<readonly string[]>([]);
   const load = (dir?: string) => {
@@ -59,7 +74,7 @@ export function HookSourceScreen(props: {
   }
   return (
     <Box flexDirection="column">
-      <Text bold>hook을 추가하거나 다시 켜려면 preset을 불러와야 합니다</Text>
+      <Text bold>{texts.title}</Text>
       {props.source.type === 'git' ? (
         <Text>
           처음 설정할 때 쓴 commit을 가져옵니다: <Text color="cyan">{props.source.url}</Text> (
@@ -68,12 +83,12 @@ export function HookSourceScreen(props: {
       ) : (
         <Text>로컬 묶음으로 설정한 프로젝트입니다. 폴더 위치는 저장되어 있지 않습니다.</Text>
       )}
-      <Text dimColor>끄거나 삭제하기만 할 때는 필요 없습니다.</Text>
+      <Text dimColor>{texts.without}</Text>
       {mode === 'busy' ? <Text color="yellow">preset을 읽는 중…</Text> : null}
       <ErrorLines errors={errors} />
       <Help>
-        Enter {props.source.type === 'git' ? '가져오기' : '폴더 입력'} · r 끄기·삭제만 하기 · Esc
-        뒤로 · q 종료
+        Enter {props.source.type === 'git' ? '가져오기' : '폴더 입력'} · r {texts.skip} · Esc 뒤로 ·
+        q 종료
       </Help>
     </Box>
   );

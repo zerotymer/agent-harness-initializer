@@ -29,7 +29,8 @@ export interface InstalledRunner {
   readonly status: FileCheck;
 }
 
-export interface HookState {
+/** What `harness.json` and its lock say about the first setup. */
+export interface Installation {
   readonly agents: readonly AgentId[];
   readonly selection: PathSelection;
   readonly presetId: string;
@@ -38,13 +39,16 @@ export interface HookState {
     | { readonly type: 'git'; readonly url: string; readonly commit: string };
   /** Hash of the preset manifest the project was set up with. */
   readonly manifestSha256: string | undefined;
+  readonly lock: JsonObject;
+}
+
+export interface HookState extends Installation {
   readonly hooks: readonly InstalledHook[];
   readonly runners: ReadonlyMap<AgentId, InstalledRunner>;
   /** Each agent's hook config, `{}` when the file does not exist. */
   readonly configs: ReadonlyMap<AgentId, JsonObject>;
   /** Agents whose config file cannot be changed safely, with the reason. */
   readonly configErrors: ReadonlyMap<AgentId, string>;
-  readonly lock: JsonObject;
 }
 
 const HOOK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -90,7 +94,7 @@ function readSelection(paths: unknown): PathSelection | undefined {
   return checked.ok ? checked.selection : undefined;
 }
 
-function readSource(config: JsonObject, lock: JsonObject): HookState['source'] | undefined {
+function readSource(config: JsonObject, lock: JsonObject): Installation['source'] | undefined {
   const source = config.source;
   if (!isObject(source)) return undefined;
   if (source.type === 'builtin' || source.type === 'local') return { type: source.type };
@@ -102,11 +106,11 @@ function readSource(config: JsonObject, lock: JsonObject): HookState['source'] |
   return { type: 'git', url: source.url, commit };
 }
 
-/** Reads what can be managed, or why nothing can. */
-export async function readHookState(
+/** The first setup as recorded, or why nothing can be managed. */
+export async function readInstallation(
   root: string,
   config: Readonly<JsonObject>,
-): Promise<HookState | { readonly error: string }> {
+): Promise<Installation | { readonly error: string }> {
   const lockFile = await readObject(root, HARNESS_LOCK_FILE);
   if ('missing' in lockFile) {
     return { error: `${HARNESS_LOCK_FILE}이 없어 도구가 설치한 항목을 구분할 수 없습니다.` };
@@ -119,7 +123,25 @@ export async function readHookState(
   if (selection === undefined || source === undefined || typeof config.preset !== 'string') {
     return { error: 'harness.json의 경로·출처·preset을 읽을 수 없습니다.' };
   }
-  const agents = AGENT_IDS.filter((id) => listed.includes(id));
+  const preset = isObject(lock.preset) ? lock.preset : {};
+  return {
+    agents: AGENT_IDS.filter((id) => listed.includes(id)),
+    selection,
+    presetId: config.preset,
+    source,
+    manifestSha256: typeof preset.manifestSha256 === 'string' ? preset.manifestSha256 : undefined,
+    lock,
+  };
+}
+
+/** Reads what can be managed, or why nothing can. */
+export async function readHookState(
+  root: string,
+  config: Readonly<JsonObject>,
+): Promise<HookState | { readonly error: string }> {
+  const installation = await readInstallation(root, config);
+  if ('error' in installation) return installation;
+  const { agents, lock } = installation;
 
   const generated = (Array.isArray(lock.generated) ? (lock.generated as unknown[]) : []).filter(
     isObject,
@@ -168,17 +190,5 @@ export async function readHookState(
     }
   }
 
-  const preset = isObject(lock.preset) ? lock.preset : {};
-  return {
-    agents,
-    selection,
-    presetId: config.preset,
-    source,
-    manifestSha256: typeof preset.manifestSha256 === 'string' ? preset.manifestSha256 : undefined,
-    hooks,
-    runners,
-    configs,
-    configErrors,
-    lock,
-  };
+  return { ...installation, hooks, runners, configs, configErrors };
 }

@@ -347,15 +347,21 @@ describe('fetching remote repositories', () => {
 
   it('reports unknown refs and size limits, leaving no temporary files', async () => {
     const repo = gitRepo(TEAM_A);
-    const before = readdirSync(tmpdir()).filter((name) => name.startsWith('ahi-preset-'));
-    await expect(fetchGitRepository(repo.url, 'nope', { allowFileUrls: true })).rejects.toThrow(
-      PresetSourceError,
-    );
-    await expect(
-      fetchGitRepository(repo.url, undefined, { allowFileUrls: true, limits: { maxFiles: 3 } }),
-    ).rejects.toThrow('파일이 너무 많습니다');
-    const after = readdirSync(tmpdir()).filter((name) => name.startsWith('ahi-preset-'));
-    expect(after.sort()).toEqual(before.sort());
+    // Other test files fetch into the shared temporary folder at the same time, so look at our own.
+    const own = temp();
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, own);
+    try {
+      expect(tmpdir()).toBe(own);
+      await expect(fetchGitRepository(repo.url, 'nope', { allowFileUrls: true })).rejects.toThrow(
+        PresetSourceError,
+      );
+      await expect(
+        fetchGitRepository(repo.url, undefined, { allowFileUrls: true, limits: { maxFiles: 3 } }),
+      ).rejects.toThrow('파일이 너무 많습니다');
+      expect(readdirSync(own)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps file contents as committed whatever core.autocrlf says', async () => {

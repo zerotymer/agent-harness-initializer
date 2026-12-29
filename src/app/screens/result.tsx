@@ -5,6 +5,7 @@ import { RESTART_COMMAND } from '../../external/agents.js';
 import { HOOK_ADAPTERS } from '../../external/hooks.js';
 import { PERMISSION_ADAPTERS } from '../../external/permissions.js';
 import {
+  type ChangePurpose,
   PLAN_FILE,
   type StoredExternal,
   type StoredItem,
@@ -40,6 +41,11 @@ const OUTCOME_LABELS: Record<StoredItem['outcome'], string> = {
   pending: '미완료',
 };
 
+const externalLabel = (item: StoredExternal) =>
+  item.kind === 'skill-removal' && item.status === 'installed'
+    ? '제거됨'
+    : `${item.kind === 'skill-removal' ? '제거 ' : ''}${EXTERNAL_LABELS[item.status]}`;
+
 const EXTERNAL_LABELS: Record<StoredExternal['status'], string> = {
   pending: '미실행',
   running: '결과 모름',
@@ -48,6 +54,9 @@ const EXTERNAL_LABELS: Record<StoredExternal['status'], string> = {
   cancelled: '취소됨',
   skipped: '건너뜀',
 };
+
+export const purposeLabel = (purpose: ChangePurpose | undefined) =>
+  purpose === undefined ? '초기 설정' : purpose === 'hooks' ? 'hook 변경' : 'skill 변경';
 
 /** Progress while a plan is applied. Ctrl+C stops before the next item. */
 export function ApplyingScreen(props: {
@@ -140,13 +149,13 @@ export function ResultScreen(props: {
     ...new Set(items.filter((item) => item.outcome === 'done').map((item) => item.path)),
   ];
   const listed = showAll ? items : problems;
-  const hooksOnly = props.stored?.purpose === 'hooks';
-  const subject = hooksOnly ? 'hook 변경' : '초기 설정';
+  const purpose = props.stored?.purpose;
+  const subject = purposeLabel(purpose);
   // Turning hooks off needs no trust.
   const registered = items.some(
     (item) => item.outcome === 'done' && item.id.startsWith('hook-register-'),
   );
-  const trust = hooksOnly && !registered ? [] : trustNotes(paths);
+  const trust = purpose !== undefined && !registered ? [] : trustNotes(paths);
 
   return (
     <Box flexDirection="column">
@@ -179,7 +188,7 @@ export function ResultScreen(props: {
       )}
       {external.length === 0 ? null : (
         <Box flexDirection="column" marginTop={1}>
-          <Text bold>외부 설치 (skills)</Text>
+          <Text bold>외부 작업 (skills)</Text>
           {external.map((item) => (
             <Text
               key={item.id}
@@ -191,7 +200,7 @@ export function ResultScreen(props: {
                     : 'yellow'
               }
             >
-              - {item.id}: {EXTERNAL_LABELS[item.status]}
+              - {item.id}: {externalLabel(item)}
               {item.message === undefined ? '' : ` — ${item.message}`}
             </Text>
           ))}

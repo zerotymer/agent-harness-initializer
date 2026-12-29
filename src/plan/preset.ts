@@ -160,6 +160,18 @@ export function harnessConfig(choice: PresetChoice, source: RecordedSource): str
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
+/** A skill as the lock records it. The names let a later run remove it without the preset. */
+export const lockedSkill = (skill: {
+  readonly id: string;
+  readonly source: string;
+  readonly names?: readonly string[] | undefined;
+}) => ({
+  id: skill.id,
+  source: skill.source,
+  ...(skill.names === undefined ? {} : { names: skill.names }),
+  revision: null,
+});
+
 /**
  * `harness.lock.json`: source revision, preset version and hashes of the
  * manifest and selected files. Never install results. With the plan's specs
@@ -205,7 +217,7 @@ export function harnessLock(
     // CLI records resolved commits in skills-lock.json and the tool in .harness/history.jsonl.
     skills: preset.manifest.skills
       .filter((item) => choice.skills.includes(item.id))
-      .map((item) => ({ id: item.id, source: item.source, revision: null })),
+      .map(lockedSkill),
     ...(choice.permissions === undefined
       ? {}
       : {

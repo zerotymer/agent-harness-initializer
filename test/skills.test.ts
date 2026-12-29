@@ -243,7 +243,7 @@ describe('installSkill', () => {
 describe('install history', () => {
   it('appends installed skills to .harness/history.jsonl', async () => {
     const results = await installSkills(
-      [request({ id: 'a' }), request({ id: 'b', source: 'partial/repo' })],
+      [request({ id: 'a' }), request({ id: 'b', source: 'partial/repo', names: ['gamma', 'x'] })],
       { root, platform },
     );
     const now = new Date('2026-12-03T00:00:00Z');
@@ -271,7 +271,7 @@ describe('install history', () => {
     expect(lines.map((line) => (JSON.parse(line) as { name: string }).name)).toEqual([
       'alpha',
       'beta',
-      'alpha',
+      'gamma',
       'alpha',
       'beta',
     ]);

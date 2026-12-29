@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SkillInstallResult } from '../external/skills.js';
+import type { SkillInstallResult, SkillRequest } from '../external/skills.js';
 import { SKILLS_CLI } from '../external/skills.js';
 import { type HookPreview, hookRegistrationId } from '../plan/hooks.js';
 import { checkNoSymlinks, isNotFound } from '../plan/paths.js';
@@ -59,8 +59,23 @@ export interface PermissionHistoryEntry {
   readonly rules: readonly string[];
 }
 
+/** A skill removed later through the skills CLI. */
+export interface SkillRemovalEntry {
+  readonly time: string;
+  readonly kind: 'skill-removed';
+  readonly id: string;
+  readonly name: string;
+  readonly source: string;
+  readonly agents: readonly string[];
+  readonly via: string;
+}
+
 export type HistoryEntry =
-  SkillHistoryEntry | HookHistoryEntry | HookRemovalEntry | PermissionHistoryEntry;
+  | SkillHistoryEntry
+  | SkillRemovalEntry
+  | HookHistoryEntry
+  | HookRemovalEntry
+  | PermissionHistoryEntry;
 
 /** History lines for agents whose permission rules this apply wrote. */
 export function permissionHistory(
@@ -130,6 +145,22 @@ export function skillHistory(
     })),
   );
 }
+
+/** History lines for the names a removal actually removed. */
+export const skillRemovalHistory = (
+  request: SkillRequest,
+  removed: readonly string[],
+  now = new Date(),
+): SkillRemovalEntry[] =>
+  removed.map((name) => ({
+    time: now.toISOString(),
+    kind: 'skill-removed' as const,
+    id: request.id,
+    name,
+    source: request.source,
+    agents: request.agents,
+    via: SKILLS_CLI,
+  }));
 
 /** An entry without its time, to compare lines of one plan. */
 function entryKey(entry: object): string {

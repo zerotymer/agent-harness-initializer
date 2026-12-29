@@ -17,16 +17,18 @@ const list = (value: unknown) =>
 
 /**
  * SPEC §5: a completed project only gets a summary and a read-only check
- * against the lock. The only change offered is to its hooks, and only when the
- * user asks for it with `h` (instruction 0019).
+ * against the lock. The only changes offered are to its hooks and skills, and
+ * only when the user asks with `h` or `s` (instructions 0019 and 0020).
  */
 export function InitializedScreen(props: {
   readonly state: Extract<ProjectState, { kind: 'initialized' }>;
   readonly onHooks: () => void;
+  readonly onSkills: () => void;
   readonly onExit: () => void;
 }) {
   useInput((input, key) => {
     if (input === 'h') props.onHooks();
+    else if (input === 's') props.onSkills();
     else if (key.return || key.escape || input === 'q') props.onExit();
   });
   const { config, verification, localState } = props.state;
@@ -92,10 +94,10 @@ export function InitializedScreen(props: {
         )}
       </Box>
       <Text dimColor>
-        hook은 h를 눌러 추가하거나 제거할 수 있습니다. 경로 변경·agent 설치·문서 갱신·skills
-        추가/제거는 제공하지 않습니다. 아무것도 바꾸지 않았습니다.
+        hook은 h, skill은 s를 눌러 추가하거나 제거할 수 있습니다. 경로 변경·agent 설치·문서 갱신은
+        제공하지 않습니다. 아무것도 바꾸지 않았습니다.
       </Text>
-      <Help>h hook 관리 · Enter/q 종료</Help>
+      <Help>h hook 관리 · s skill 관리 · Enter/q 종료</Help>
     </Box>
   );
 }
@@ -140,9 +142,16 @@ export function InterruptedScreen(props: {
 }) {
   const { plan, check } = props.state;
   const unknown = check.unknownExternal;
+  // Failed ones may never succeed; without giving up nothing else could be changed.
+  const stuck = plan.external
+    .filter((item) => item.status === 'failed' || item.status === 'cancelled')
+    .map((item) => item.id);
+  const asked = unknown.length > 0 ? unknown : stuck;
+  const removal = (id: string) =>
+    plan.external.some((item) => item.id === id && item.kind === 'skill-removal');
   const [cursor, setCursor] = useState(0);
   useInput((input, key) => {
-    setCursor((value) => moveCursor(value, unknown.length, input, key));
+    setCursor((value) => moveCursor(value, asked.length, input, key));
     const id = unknown[cursor];
     if (id !== undefined) {
       if (input === 'i') void props.onDecide(id, 'installed');
@@ -150,6 +159,8 @@ export function InterruptedScreen(props: {
       if (input === 's') void props.onDecide(id, 'skip');
       return;
     }
+    const failed = stuck[cursor];
+    if (failed !== undefined && input === 's') void props.onDecide(failed, 'skip');
     if (key.return) props.onRetry();
     if (input === 'q' || key.escape) props.onExit();
   });
@@ -187,10 +198,16 @@ export function InterruptedScreen(props: {
       )}
       {pendingExternal.length === 0 ? null : (
         <Box flexDirection="column" marginTop={1}>
-          <Text bold>남은 외부 설치</Text>
+          <Text bold>남은 외부 작업</Text>
           {pendingExternal.map((item) => (
             <Text key={item.id}>
-              - skill {item.id}: {item.status}
+              {unknown.length === 0 && stuck.length > 0 ? (
+                <Pointer active={stuck[cursor] === item.id} />
+              ) : (
+                '- '
+              )}
+              skill {item.id}
+              {item.kind === 'skill-removal' ? ' 제거' : ''}: {item.status}
               {item.message === undefined ? '' : ` — ${item.message}`}
             </Text>
           ))}
@@ -209,15 +226,16 @@ export function InterruptedScreen(props: {
       {unknown.length > 0 ? (
         <Box flexDirection="column" marginTop={1}>
           <Text bold color="yellow">
-            중단될 때 실행 중이던 외부 설치입니다. 결과를 확인해 알려주세요.
+            중단될 때 실행 중이던 외부 작업입니다. 결과를 확인해 알려주세요.
           </Text>
           {unknown.map((id, index) => (
             <Text key={id}>
               <Pointer active={index === cursor} />
               skill {id}
+              {removal(id) ? ' 제거' : ' 설치'}
             </Text>
           ))}
-          <Help>↑↓ 이동 · i 설치되어 있음 · r 다시 설치 · s 건너뛰기 · Ctrl+C 종료</Help>
+          <Help>↑↓ 이동 · i 완료되어 있음 · r 다시 실행 · s 건너뛰기 · Ctrl+C 종료</Help>
         </Box>
       ) : (
         <Box flexDirection="column">
@@ -227,7 +245,15 @@ export function InterruptedScreen(props: {
               있습니다.
             </Text>
           ) : null}
-          <Help>Enter 미완료 항목 재시도 · q 종료 (나중에 {RESTART_COMMAND}로 재시도)</Help>
+          {stuck.length === 0 ? null : (
+            <Text dimColor>
+              s를 누르면 선택한 외부 작업을 포기합니다. 설정 파일과 안내 문서는 되돌리지 않습니다.
+            </Text>
+          )}
+          <Help>
+            Enter 미완료 항목 재시도{stuck.length === 0 ? '' : ' · ↑↓ 이동 · s 포기'} · q 종료
+            (나중에 {RESTART_COMMAND}로 재시도)
+          </Help>
         </Box>
       )}
     </Box>

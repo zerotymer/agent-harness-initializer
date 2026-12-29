@@ -1,12 +1,11 @@
 import type { HookState } from '../collect/hook-state.js';
 import type { LoadedPreset } from '../collect/preset/repository.js';
-import { AGENTS } from '../external/agents.js';
 import { HOOK_ADAPTERS, type JsonObject, runnerInUse, scriptInUse } from '../external/hooks.js';
 import { type InstalledItem, editAgentHooks, editCommonHooks } from './guidance.js';
 import { type HookPreview, hookRegistrationId, hookSpecs } from './hooks.js';
-import { blockMarkers, findBlock, normalizeContent } from './managed-block.js';
-import { type ChangeSpec, type PlannedChange, readTarget, sha256 } from './plan.js';
+import { type ChangeSpec, type PlannedChange, sha256 } from './plan.js';
 import { HARNESS_CONFIG_FILE, HARNESS_LOCK_FILE } from './preset.js';
+import { entries, guidanceEdits, merged, rehashedBlocks } from './settings-edit.js';
 
 /**
  * Adding, turning off and deleting hooks after the first setup (B-003,
@@ -161,12 +160,16 @@ export async function hookChanges(
     location: preview.script,
     agents: [preview.agent],
   }));
-  const blocks = await guidanceEdits(
-    root,
-    state,
-    items,
-    removed.map((hook) => hook.script),
-  );
+  const scripts = removed.map((hook) => hook.script);
+  const blocks = await guidanceEdits(root, state.agents, {
+    common: (text) => editCommonHooks(text, items, scripts),
+    agent: (text, agent) =>
+      editAgentHooks(
+        text,
+        items.filter((item) => item.agents.includes(agent)).map((item) => item.location),
+        scripts,
+      ),
+  });
   specs.push(...blocks);
 
   const names = {
@@ -214,84 +217,11 @@ export async function hookChanges(
           ),
           ...written,
         ],
-        blocks: entries(lock.blocks).map((entry) => {
-          const edit = blocks.find(
-            (block) => block.path === entry.path && block.blockId === entry.block,
-          );
-          // A block the user had edited keeps its old hash and stays reported as modified.
-          return edit === undefined || entry.sha256 !== edit.previous
-            ? entry
-            : { ...entry, sha256: sha256(normalizeContent(edit.content)) };
-        }),
+        blocks: rehashedBlocks(lock, blocks),
       });
     },
   });
   return { specs, previews: added.previews, history };
-}
-
-const entries = (value: unknown): JsonObject[] =>
-  Array.isArray(value)
-    ? (value as unknown[]).filter(
-        (entry): entry is JsonObject => typeof entry === 'object' && entry !== null,
-      )
-    : [];
-
-const merged = (before: JsonObject, after: JsonObject) => ({
-  ok: true as const,
-  value: after,
-  changed: JSON.stringify(before) !== JSON.stringify(after),
-});
-
-type BlockEdit = Extract<ChangeSpec, { kind: 'managed-block' }> & { readonly previous: string };
-
-/** Rewrites only the hook lines of the tool's guidance blocks; missing or damaged blocks stay. */
-async function guidanceEdits(
-  root: string,
-  state: HookState,
-  added: readonly InstalledItem[],
-  removed: readonly string[],
-): Promise<BlockEdit[]> {
-  const edits: BlockEdit[] = [];
-  const edit = async (
-    file: string,
-    blockId: string,
-    id: string,
-    change: (text: string) => string,
-  ) => {
-    const target = await readTarget(root, file);
-    if (target.kind !== 'file' || target.text === undefined) return;
-    const block = findBlock(target.text, blockMarkers('markdown', blockId));
-    if (block.status !== 'present') return;
-    const content = change(block.inner);
-    if (content === block.inner) return;
-    const previous = sha256(block.inner);
-    edits.push({
-      kind: 'managed-block',
-      id,
-      path: file,
-      syntax: 'markdown',
-      blockId,
-      content,
-      previous,
-    });
-  };
-  const files = new Set(state.agents.map((agent) => AGENTS[agent].guidanceFile));
-  for (const file of files) {
-    await edit(file, 'guidance', `guidance-${file}`, (text) =>
-      editCommonHooks(text, added, removed),
-    );
-  }
-  for (const agent of state.agents) {
-    const mine = added.filter((item) => item.agents.includes(agent));
-    await edit(AGENTS[agent].guidanceFile, `agent-${agent}`, `guidance-agent-${agent}`, (text) =>
-      editAgentHooks(
-        text,
-        mine.map((item) => item.location),
-        removed,
-      ),
-    );
-  }
-  return edits;
 }
 
 /** Conflicts that only skipping could settle: the change would be half done, so it is refused. */
