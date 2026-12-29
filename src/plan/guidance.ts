@@ -1,4 +1,5 @@
 import { AGENTS, type AgentId } from '../external/agents.js';
+import { SKILLS_LOCK_FILE } from '../external/skills.js';
 import { guidanceFiles } from '../collect/agent-selection.js';
 import type { ChangeSpec } from './plan.js';
 import { DATABASE_FILE, HARNESS_DIR, type PathSelection } from './structure.js';
@@ -26,6 +27,20 @@ export interface GuidanceInput {
   /** Selected installs that did not finish, described for the README. */
   readonly incomplete?: readonly string[];
 }
+
+/** How an installed skill entry is listed. Its files belong to the skills CLI, so its lock is named. */
+export const skillItem = (request: {
+  readonly source: string;
+  readonly names?: readonly string[] | undefined;
+  readonly agents: readonly AgentId[];
+}): InstalledItem => ({
+  name:
+    request.names === undefined
+      ? request.source
+      : `${request.source} (${request.names.join(', ')})`,
+  location: SKILLS_LOCK_FILE,
+  agents: request.agents,
+});
 
 const code = (text: string) => `\`${text}\``;
 
@@ -94,6 +109,7 @@ function table(rows: readonly Row[]): string[] {
 }
 
 const HOOKS_TITLE = '설치한 hooks';
+const SKILLS_TITLE = '설치한 skills';
 
 function itemLine(item: InstalledItem): string {
   const agents = item.agents.map((id) => AGENTS[id].label).join(', ');
@@ -127,7 +143,7 @@ export function commonGuidance(input: GuidanceInput): string {
       `참고 문서는 도구가 내려받지 않습니다. 필요한 문서는 사용자가 ${code(`${input.selection.references}/`)}에 직접 배치합니다.`,
     );
   }
-  lines.push(...itemLines('설치한 skills', input.skills ?? []));
+  lines.push(...itemLines(SKILLS_TITLE, input.skills ?? []));
   lines.push(...itemLines(HOOKS_TITLE, input.hooks ?? []));
   return lines.join('\n');
 }
@@ -141,18 +157,44 @@ export function editCommonHooks(
   added: readonly InstalledItem[],
   removed: readonly string[],
 ): string {
+  const gone = [...removed, ...added.map((item) => item.location)].map(code);
+  return editItems(text, HOOKS_TITLE, added, (line) => gone.some((path) => line.includes(path)));
+}
+
+/** The same for the skill list; skills are told apart by name, as they share one location. */
+export function editCommonSkills(
+  text: string,
+  added: readonly InstalledItem[],
+  removed: readonly string[],
+): string {
+  const gone = [...removed, ...added.map((item) => item.name)].map((name) => `- ${name}: `);
+  return editItems(text, SKILLS_TITLE, added, (line) => gone.some((name) => line.startsWith(name)));
+}
+
+function editItems(
+  text: string,
+  title: string,
+  added: readonly InstalledItem[],
+  gone: (line: string) => boolean,
+): string {
   const lines = text.split('\n');
-  const heading = `## ${HOOKS_TITLE}`;
+  const heading = `## ${title}`;
   const start = lines.indexOf(heading);
   if (start === -1) {
-    return added.length === 0 ? text : [text, ...itemLines(HOOKS_TITLE, added)].join('\n');
+    if (added.length === 0) return text;
+    // Skills are listed before hooks.
+    const hooks = title === HOOKS_TITLE ? -1 : lines.indexOf(`## ${HOOKS_TITLE}`);
+    if (hooks === -1) return [text, ...itemLines(title, added)].join('\n');
+    return [
+      ...lines.slice(0, hooks),
+      ...itemLines(title, added).slice(1),
+      '',
+      ...lines.slice(hooks),
+    ].join('\n');
   }
   const next = lines.findIndex((line, index) => index > start && /^#{1,2} /.test(line));
   const end = next === -1 ? lines.length : next;
-  const gone = [...removed, ...added.map((item) => item.location)].map(code);
-  const body = lines
-    .slice(start + 1, end)
-    .filter((line) => !(line.startsWith('- ') && gone.some((path) => line.includes(path))));
+  const body = lines.slice(start + 1, end).filter((line) => !(line.startsWith('- ') && gone(line)));
   while (body.at(-1) === '') body.pop();
   const kept = [...body, ...added.map(itemLine)];
   const before = lines.slice(0, start);
@@ -185,6 +227,19 @@ export function editAgentHooks(
   ].join('\n');
 }
 
+/** The `- skills:` line of one agent's block names where skills are recorded, once. */
+export function editAgentSkills(text: string, location: string, any: boolean): string {
+  const lines = text.split('\n');
+  const index = lines.findIndex((line) => line.startsWith('- skills: '));
+  const line = `- skills: ${code(location)}`;
+  if (index !== -1) lines.splice(index, 1, ...(any ? [line] : []));
+  else if (any) {
+    const hooks = lines.findIndex((item) => item.startsWith('- hooks: '));
+    lines.splice(hooks === -1 ? lines.length : hooks, 0, line);
+  }
+  return lines.join('\n');
+}
+
 /** What only one agent needs, in its own block so shared files stay separable. */
 export function agentGuidance(id: AgentId, input: GuidanceInput): string {
   const adapter = AGENTS[id];
@@ -194,7 +249,8 @@ export function agentGuidance(id: AgentId, input: GuidanceInput): string {
   const skills = mine(input.skills);
   const hooks = mine(input.hooks);
   if (skills.length > 0) {
-    lines.push(`- skills: ${skills.map((item) => code(item.location)).join(', ')}`);
+    const locations = [...new Set(skills.map((item) => code(item.location)))];
+    lines.push(`- skills: ${locations.join(', ')}`);
   }
   if (hooks.length > 0) {
     lines.push(`- hooks: ${hooks.map((item) => code(item.location)).join(', ')}`);

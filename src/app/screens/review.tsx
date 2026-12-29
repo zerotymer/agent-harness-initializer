@@ -1,7 +1,7 @@
 import { Box, Text, useInput } from 'ink';
 import { useState } from 'react';
 import { AGENTS } from '../../external/agents.js';
-import { displayCommand, skillCommand } from '../../external/skills.js';
+import { displayCommand, skillCommand, skillRemoveCommand } from '../../external/skills.js';
 import {
   type ChangeAction,
   type ConflictResolution,
@@ -69,6 +69,11 @@ export function ReviewScreen(props: {
   readonly onBack: () => void;
 }) {
   const changes = props.plan.changes;
+  const removals = props.build.skillRemovals ?? [];
+  const external = [
+    ...removals.map((request) => ({ request, removal: true })),
+    ...props.build.skillRequests.map((request) => ({ request, removal: false })),
+  ];
   const [cursor, setCursor] = useState(0);
   const unresolved = unresolvedConflicts(props.plan);
   useInput((input, key) => {
@@ -106,14 +111,17 @@ export function ReviewScreen(props: {
           <ChangeRow key={change.spec.id} change={change} active={start + offset === cursor} />
         ))}
       </Box>
-      {props.build.skillRequests.length > 0 ? (
+      {external.length > 0 ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text bold>외부 설치 (로컬 항목이 모두 끝난 뒤 실행)</Text>
-          {props.build.skillRequests.map((request) => {
-            const command = skillCommand(request);
+          <Text bold>
+            외부 {removals.length > 0 ? '작업' : '설치'} (로컬 항목이 모두 끝난 뒤 실행)
+          </Text>
+          {external.map(({ request, removal }) => {
+            const command = removal ? skillRemoveCommand(request) : skillCommand(request);
             return (
               <Text key={request.id}>
-                - skill {request.id}:{' '}
+                - skill {request.id}
+                {removal ? ' 제거' : ''}:{' '}
                 <Text color="cyan">
                   {'error' in command ? command.error : displayCommand(command.args)}
                 </Text>
@@ -134,6 +142,11 @@ export function ReviewScreen(props: {
           )}
         </Box>
       ) : null}
+      {(props.build.warnings ?? []).map((warning) => (
+        <Text key={warning} color="yellow">
+          {warning}
+        </Text>
+      ))}
       <InstallLog installs={props.installs} />
       {unresolved.length > 0 ? (
         <Text color="red">

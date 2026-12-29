@@ -48,19 +48,23 @@ export type ExternalStatus =
 
 export interface StoredExternal {
   readonly id: string;
-  readonly kind: 'skill';
+  /** `skill-removal` ends as `installed` too, meaning done. */
+  readonly kind: 'skill' | 'skill-removal';
   readonly request: SkillRequest;
   readonly status: ExternalStatus;
   readonly message?: string;
 }
+
+/** What a later change of an initialized project is about. */
+export type ChangePurpose = 'hooks' | 'skills';
 
 export interface StoredPlan {
   readonly schemaVersion: number;
   /** The first apply's ID; retries use their own IDs for backups. */
   readonly applyId: string;
   readonly createdAt: string;
-  /** Set for a later hook change (instruction 0019); absent for the first setup. */
-  readonly purpose?: 'hooks';
+  /** Set for a later change (instructions 0019 and 0020); absent for the first setup. */
+  readonly purpose?: ChangePurpose;
   readonly items: readonly StoredItem[];
   readonly external: readonly StoredExternal[];
 }
@@ -73,7 +77,8 @@ export function storePlan(
     now?: Date;
     history?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
     skills?: readonly SkillRequest[];
-    purpose?: 'hooks' | undefined;
+    skillRemovals?: readonly SkillRequest[] | undefined;
+    purpose?: ChangePurpose | undefined;
   },
 ): StoredPlan {
   const items = plan.changes.map((change): StoredItem => {
@@ -97,14 +102,19 @@ export function storePlan(
     createdAt: (options.now ?? new Date()).toISOString(),
     ...(options.purpose === undefined ? {} : { purpose: options.purpose }),
     items,
-    external: (options.skills ?? []).map((request) => ({
-      id: request.id,
-      kind: 'skill' as const,
-      request,
-      status: 'pending' as const,
-    })),
+    external: [
+      ...(options.skillRemovals ?? []).map((request) => external('skill-removal', request)),
+      ...(options.skills ?? []).map((request) => external('skill', request)),
+    ],
   };
 }
+
+const external = (kind: StoredExternal['kind'], request: SkillRequest): StoredExternal => ({
+  id: request.id,
+  kind,
+  request,
+  status: 'pending',
+});
 
 export const unfinishedItems = (stored: StoredPlan) =>
   stored.items.filter((item) => item.outcome === 'pending' || item.outcome === 'failed');
@@ -269,7 +279,7 @@ export function parseStoredPlan(text: string): StoredPlan | { error: string } {
     if (
       !isObject(item) ||
       typeof item.id !== 'string' ||
-      item.kind !== 'skill' ||
+      (item.kind !== 'skill' && item.kind !== 'skill-removal') ||
       !isObject(item.request) ||
       typeof item.status !== 'string' ||
       !STATUSES.includes(item.status)

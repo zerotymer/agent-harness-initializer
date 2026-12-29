@@ -17,3 +17,4 @@ e5190e14-d290-491d-ad6e-4caec8574ad8 | GitHub Actions 배포 준비: v* 태그�
 f020d900-e265-450e-9f86-7340acb3987a | 기본 preset basic·research를 패키지에 포함(완료 스크립트, 세션 시작 hook, Git 권한 규칙, find-skills), git-read 범위 축소, AGENTS.md 안내 중복 제거 | 2026-12-23 07:50:43 +0900
 1b6029d6-9eff-4390-916b-7a1ac7301f74 | 실제 Claude·Codex 세션으로 basic preset 검증(hook, 안내 파일, 권한 규칙, find-skills, 완료 스크립트), 결과 화면과 README에 agent별 폴더 신뢰 안내 추가 | 2026-12-28 21:55:48 +0900
 9ad7ac12-d835-44ed-a4f7-6795441e24c6 | 초기 설정 완료 후 hooks 추가·끄기·삭제(B-003): 상태 화면의 h, lock 기준 소유 판별, 수정·공유 스크립트 보호, 안내·harness.json·lock 동기화, 파일 삭제 계획과 재시도 | 2026-12-28 22:29:46 +0900
+ec0893ea-9669-4453-9dd9-0d5447abaf68 | 초기 설정 완료 후 skills 추가·제거(B-002): 상태 화면의 s, 제거 전 백업과 제거 결과 확인, 출처가 다른 같은 이름의 skill과 다른 agent 폴더 보호, 최초 설정의 덮어쓰기 방지, 외부 작업 포기 | 2026-12-29 21:41:27 +0900

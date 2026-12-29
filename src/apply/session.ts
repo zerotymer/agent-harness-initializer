@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { type SkillInstallOptions, installSkill } from '../external/skills.js';
+import {
+  type SkillInstallOptions,
+  type SkillRequest,
+  installSkill,
+  removeSkill,
+  traceSkill,
+} from '../external/skills.js';
 import { checkNoSymlinks } from '../plan/paths.js';
 import type { Plan } from '../plan/plan.js';
 import {
@@ -18,12 +24,13 @@ import {
 } from '../plan/stored-plan.js';
 import {
   type ApplyResult,
+  DEFAULT_BACKUP_DIR,
   type ItemResult,
   applyPlan,
   newApplyId,
   removeLeftovers,
 } from './apply.js';
-import { type HistoryEntry, appendHistory, skillHistory } from './history.js';
+import { type HistoryEntry, appendHistory, skillHistory, skillRemovalHistory } from './history.js';
 
 /** Writes `.harness/plan.json` through a temporary file. */
 export async function writeStoredPlan(root: string, stored: StoredPlan): Promise<void> {
@@ -126,8 +133,9 @@ export async function runSession(
   }
 
   // A retry gets its own apply ID, so backups of the first run are kept.
+  const applyId = newApplyId(now());
   const local = await applyPlan(remainingPlan(root, stored), {
-    applyId: newApplyId(now()),
+    applyId,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
     ...(options.onItem === undefined ? {} : { onItem: options.onItem }),
     afterItem: async (result) => {
@@ -146,20 +154,78 @@ export async function runSession(
       if (options.signal?.aborted === true) break;
       // Marked first: if the process dies now, the next run asks the user.
       await save(updateExternal(stored, external.id, { status: 'running' }));
-      const result = await installSkill(external.request, { ...options.skills, root });
-      const status =
-        result.status === 'installed'
-          ? 'installed'
-          : result.status === 'cancelled'
-            ? 'cancelled'
-            : 'failed';
-      const sources = new Map([[external.id, external.request.source]]);
-      await appendHistory(root, skillHistory([result], sources, now()), stored.createdAt);
-      await save(updateExternal(stored, external.id, { status, message: result.message }));
-      options.onExternal?.({ ...external, status, message: result.message });
+      const run = external.kind === 'skill-removal' ? runRemoval : runInstall;
+      const { status, message, history } = await run(external.request, {
+        root,
+        skills: options.skills ?? {},
+        applyId,
+        now,
+      });
+      await appendHistory(root, history, stored.createdAt);
+      await save(updateExternal(stored, external.id, { status, message }));
+      options.onExternal?.({ ...external, status, message });
     }
   }
   return { stored, local, complete: isComplete(stored) };
+}
+
+interface ExternalContext {
+  readonly root: string;
+  readonly skills: Omit<SkillInstallOptions, 'root'>;
+  readonly applyId: string;
+  readonly now: () => Date;
+}
+
+interface ExternalOutcome {
+  readonly status: 'installed' | 'failed' | 'cancelled';
+  readonly message: string;
+  readonly history: readonly HistoryEntry[];
+}
+
+async function runInstall(
+  request: SkillRequest,
+  { root, skills, now }: ExternalContext,
+): Promise<ExternalOutcome> {
+  const result = await installSkill(request, { ...skills, root });
+  const sources = new Map([[request.id, request.source]]);
+  return { ...result, history: skillHistory([result], sources, now()) };
+}
+
+/** Copies the skill folders first: the CLI deletes them, edited or not. */
+async function runRemoval(
+  request: SkillRequest,
+  { root, skills, applyId, now }: ExternalContext,
+): Promise<ExternalOutcome> {
+  try {
+    await backupSkills(root, applyId, request);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      status: 'failed',
+      message: `백업하지 못해 제거하지 않았습니다: ${reason}`,
+      history: [],
+    };
+  }
+  const result = await removeSkill(request, { ...skills, root });
+  return {
+    status: result.status === 'removed' ? 'installed' : 'failed',
+    message: result.message,
+    history: skillRemovalHistory(request, result.removed, now()),
+  };
+}
+
+async function backupSkills(root: string, applyId: string, request: SkillRequest): Promise<void> {
+  for (const name of request.names ?? []) {
+    const { paths } = await traceSkill(root, request.agents, name, request.source);
+    for (const path of paths) {
+      // A link into the shared copy: that one is backed up itself.
+      if ((await lstat(join(root, path))).isSymbolicLink()) continue;
+      const target = `${DEFAULT_BACKUP_DIR}/${applyId}/${path}`;
+      const check = await checkNoSymlinks(root, target);
+      if (!check.ok) throw new Error(check.reason);
+      await cp(join(root, path), join(root, target), { recursive: true, verbatimSymlinks: true });
+    }
+  }
 }
 
 /** The stored history lines of finished items. */

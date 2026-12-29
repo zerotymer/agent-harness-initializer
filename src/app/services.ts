@@ -2,7 +2,8 @@ import { runSession, startSession, writeStoredPlan } from '../apply/session.js';
 import { inspectGit } from '../collect/git.js';
 import { loadPreset, readRegistry } from '../collect/preset/repository.js';
 import { fetchGitRepository } from '../collect/preset/source.js';
-import { readHookState } from '../collect/hook-state.js';
+import { readHookState, readInstallation } from '../collect/hook-state.js';
+import { readSkillState } from '../collect/skill-state.js';
 import { readProjectState } from '../collect/project-state.js';
 import { detectAgent, installAgent } from '../external/agents.js';
 import { copyToClipboard } from '../external/clipboard.js';
@@ -16,6 +17,8 @@ import { planChanges } from '../plan/plan.js';
 export interface Services {
   readonly readProjectState: typeof readProjectState;
   readonly readHookState: typeof readHookState;
+  readonly readInstallation: typeof readInstallation;
+  readonly readSkillState: typeof readSkillState;
   readonly detectAgent: typeof detectAgent;
   readonly installAgent: typeof installAgent;
   readonly copyToClipboard: typeof copyToClipboard;
@@ -33,6 +36,8 @@ export interface Services {
 export const defaultServices: Services = {
   readProjectState,
   readHookState,
+  readInstallation,
+  readSkillState,
   detectAgent,
   installAgent,
   copyToClipboard,
